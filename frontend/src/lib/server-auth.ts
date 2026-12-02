@@ -26,7 +26,8 @@ export async function authenticatedUser(request: Request): Promise<DecodedIdToke
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/credential|service account|default credentials|private key|project id/i.test(message)) {
-      throw new RequestAuthError(503, "A auditoria ainda não está configurada no servidor. Cadastre FIREBASE_SERVICE_ACCOUNT_JSON na Vercel e faça um novo deploy.");
+      console.error("[server-auth] Firebase Admin credentials are missing or invalid; set FIREBASE_SERVICE_ACCOUNT_JSON.");
+      throw new RequestAuthError(503, "Não foi possível confirmar sua conta agora. Tente novamente em alguns minutos; se o problema continuar, avise o suporte.");
     }
     throw new RequestAuthError(401, "Sua sessão não pôde ser confirmada. Entre novamente.");
   }

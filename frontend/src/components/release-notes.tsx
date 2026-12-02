@@ -19,9 +19,14 @@ export function ReleaseNotesProvider({ userId, routeHref = href => href, childre
   const unread = seen === null ? 0 : unreadReleaseNotes(seen, RELEASE_NOTES).length;
   useEffect(() => {
     let active = true;
-    void store.load(userId).then(value => { if (active) setSeen(value); }).catch(() => { if (active) setSeen(0); });
+    void store.load(userId).then(value => {
+      if (!active) return;
+      // Nothing stored on this device or in the account: the current notes count as already read.
+      if (value === 0) { setSeen(latest); void store.markSeen(userId, latest).catch(() => undefined); return; }
+      setSeen(value);
+    }).catch(() => { if (active) setSeen(latest); });
     return () => { active = false; };
-  }, [userId, store]);
+  }, [userId, store, latest]);
   const close = () => {
     setOpen(false); setSeen(Math.max(seen ?? 0, latest));
     void store.markSeen(userId, latest).catch(() => undefined);
