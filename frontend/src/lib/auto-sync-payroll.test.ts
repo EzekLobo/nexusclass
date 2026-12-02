@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-vi.mock("./api", () => ({ kodlandPayrollApi: { syncForPaymentDate: vi.fn() }, tutorPreferencesApi: { get: vi.fn() } }));
+vi.mock("./api", () => ({ kodlandPayrollApi: { syncForPaymentDate: vi.fn(), hasLocalHistory: vi.fn(async () => true), sync: vi.fn(async () => ({})) }, tutorPreferencesApi: { get: vi.fn() } }));
 vi.mock("./browser-credentials", () => ({ restoreKodlandCredentials: vi.fn() }));
 vi.mock("./firebase", () => ({ getFirebaseAuth: vi.fn(), getFirebaseDb: vi.fn() }));
 import { getFirebaseAuth } from "./firebase";

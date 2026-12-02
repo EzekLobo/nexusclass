@@ -133,6 +133,18 @@ export async function syncPaymentsOnEntry(payments: PaymentCandidate[], options:
     runners.set(uid, runner);
   }
   runner.setIntegrationEnabled(enabled);
+  const historyKey = `nexusclass:payroll-history-imported:${uid}`;
+  let imported = false;
+  try { imported = Boolean(window.localStorage.getItem(historyKey)); } catch { /* retry on a later entry */ }
+  if (!imported && !(await kodlandPayrollApi.hasLocalHistory())) {
+    const credentials = await restoreKodlandCredentials();
+    if (credentials) {
+      try {
+        await kodlandPayrollApi.sync(credentials.username, credentials.password);
+        try { window.localStorage.setItem(historyKey, new Date().toISOString()); } catch { /* the next entry checks again */ }
+      } catch { /* the per-competence entry refresh below still runs */ }
+    }
+  }
   return runner.run(payments, { enabled: true, timeZone: options.timeZone, refreshOnEntry: options.refreshOnEntry, force: options.force });
 }
 export function resetAutomaticPayrollAuthentication(uid: string): void { runners.get(uid)?.resetAuthentication(); }

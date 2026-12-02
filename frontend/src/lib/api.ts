@@ -1819,6 +1819,40 @@ function watchPayrollReads(uid: string) {
   if (!payrollReadSubscriptions.has(uid)) payrollReadSubscriptions.set(uid, subscribeSyncDataChanged(uid, event => { if (event.scope === "payroll" || event.domains.includes("payments") && event.scope === "manual") payrollReadCache.invalidate(uid); }));
 }
 const payrollData = (item: Record<string, unknown>) => Object.fromEntries(Object.entries(item).filter(([key]) => !["synced_at", "created_at", "updated_at"].includes(key)));
+const payrollLegacyDone = (uid: string) => `nexusclass:payroll-legacy-copied:${uid}`;
+const legacyPayrollCopies = new Map<string, Promise<void>>();
+/** Before the browser-only copy, payroll lived in Firestore. Copy it once when the local copy is empty; never overwrite local data. */
+function migrateLegacyPayroll(uid: string): Promise<void> {
+  let pending = legacyPayrollCopies.get(uid);
+  if (pending) return pending;
+  const mark = () => { try { window.localStorage.setItem(payrollLegacyDone(uid), "1"); } catch { /* the copy is idempotent */ } };
+  pending = (async () => {
+    try { if (window.localStorage.getItem(payrollLegacyDone(uid))) return; } catch { /* continue without the marker */ }
+    const local = await readKodlandBrowser(uid);
+    if ((local?.collections.kodland_payroll_periods ?? []).length) { mark(); return; }
+    const db = getFirebaseDb();
+    const [periodSnap, syncSnap, connection] = await Promise.all([
+      getDocs(collection(db, "users", uid, "kodland_payroll_periods")),
+      getDocs(collection(db, "users", uid, "kodland_payroll_sync")),
+      getDoc(doc(db, "users", uid, "kodland_payroll_settings", "connection")),
+    ]);
+    if (getFirebaseAuth().currentUser?.uid !== uid) return;
+    const periods = periodSnap.docs.map(item => ({ ...(item.data() as Row), id: item.id }) as unknown as BrowserRow);
+    const syncs = syncSnap.docs.map(item => ({ ...(item.data() as Row), id: item.id }) as unknown as BrowserRow);
+    const settings = connection.exists() ? [{ ...(connection.data() as Row), id: "connection" } as unknown as BrowserRow] : [];
+    if (periods.length || syncs.length || settings.length) {
+      await updateKodlandBrowser(uid, state => {
+        if (!(state.collections.kodland_payroll_periods ?? []).length) state.collections.kodland_payroll_periods = periods;
+        if (!(state.collections.kodland_payroll_sync ?? []).length) state.collections.kodland_payroll_sync = syncs;
+        if (!(state.collections.kodland_payroll_settings ?? []).length) state.collections.kodland_payroll_settings = settings;
+      }, () => getFirebaseAuth().currentUser?.uid === uid);
+      payrollReadCache.invalidate(uid);
+    }
+    mark();
+  })().catch(error => { legacyPayrollCopies.delete(uid); console.warn("[payroll-legacy]", error instanceof Error ? error.message : error); });
+  legacyPayrollCopies.set(uid, pending);
+  return pending;
+}
 const payrollConnection = (state: { collections: Record<string, BrowserRow[]> } | null | undefined) => (state?.collections.kodland_payroll_settings ?? []).find(item => String(item.id) === "connection");
 export const kodlandPayrollApi = {
   /** One authorized competence, shared by page-entry refresh and the D-5..D window. */
@@ -1827,12 +1861,13 @@ export const kodlandPayrollApi = {
     const owner = authUser(), uid = owner.uid;
     const assertOwner = () => { context?.assertCurrent(); if (getFirebaseAuth().currentUser?.uid !== uid || (context && context.uid !== uid)) throw new ApiError(401, "A conta conectada mudou durante a atualização."); };
     assertOwner();
+    await migrateLegacyPayroll(uid);
     const month = new Date(`${paymentDate.slice(0, 7)}-01T12:00:00Z`); month.setUTCMonth(month.getUTCMonth() - 1);
     const periodStart = month.toISOString().slice(0, 10), year = month.getUTCFullYear(), syncId = crypto.randomUUID();
     const response = await fetch("/api/kodland/sync", { method: "POST", signal: context?.signal, headers: { "content-type": "application/json", authorization: `Bearer ${await owner.getIdToken()}`, "x-sync-id": syncId }, body: JSON.stringify({ username, password, mode: "payroll", payroll_year: year, payroll_period_start: periodStart }) });
     const payload = await readKodlandSyncResponse<{ payroll_teacher_id: string; payroll_periods: PayrollPeriod[] }>(response, syncId); assertOwner();
     const period = payload.payroll_periods?.[0], teacher = payload.payroll_teacher_id;
-    if (!teacher || !period || payload.payroll_periods.length !== 1 || period.teacher_id !== teacher || period.period_start !== periodStart || !period.complete) throw new ApiError(502, "A competência ainda não está completa na Kodland.");
+    if (!teacher || !period || payload.payroll_periods.length !== 1 || period.teacher_id !== teacher || period.period_start !== periodStart) throw new ApiError(502, "A competência não pertence ao mês solicitado na Kodland.");
     const previous = payrollConnection(await readKodlandBrowser(uid)); assertOwner();
     if (previous?.teacher_id && previous.teacher_id !== teacher) throw new ApiError(409, "A folha pertence a outro professor.");
     await context?.assertLease(); assertOwner();
@@ -1864,8 +1899,10 @@ export const kodlandPayrollApi = {
     if (!context && changed) publishSyncDataChanged({ uid, scope: "payroll", domains: ["payments"], resourceId: periodStart, revision: now(), completedAt: Date.now() });
     return { changed, period_id: period.id };
   },
+  hasLocalHistory: async (): Promise<boolean> => (await rows("kodland_payroll_periods")).length > 0,
   get: async (force = false): Promise<PayrollState> => {
     const uid = authUser().uid; watchPayrollReads(uid);
+    await migrateLegacyPayroll(uid);
     if (force) payrollReadCache.invalidate(uid);
     return payrollReadCache.read(uid, 5 * 60000, async () => {
     const [periods, syncs, settings] = await Promise.all([
@@ -1895,6 +1932,7 @@ export const kodlandPayrollApi = {
       if (!result.payroll_teacher_id || !Array.isArray(result.payroll_period_ids) || !Array.isArray(result.payroll_periods)) throw new ApiError(502, "Resposta da folha incompleta.");
       return result;
     };
+    await migrateLegacyPayroll(ownerId);
     const year = Number(isoToday().slice(0, 4));
     const previous = payrollConnection(await readKodlandBrowser(ownerId));
     const staged: Array<{ year: number; teacher: string; periods: PayrollPeriod[] }> = [];
