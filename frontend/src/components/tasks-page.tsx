@@ -57,12 +57,17 @@ export function TasksContent({ store = taskBoardStore }: { store?: TaskBoardStor
   useEffect(() => {
     let active = true;
     let fetching = false;
+    let loadedAt = 0;
+    // Returning to the tab (focus and visibilitychange fire together) reuses a recent read instead of re-fetching every card.
+    const resumeTtlMs = 60_000;
     const refreshStatus = () => { if (active) setSyncStatus(store.status?.() ?? { pending: 0, error: null }); };
-    const refresh = async (initial = false) => {
+    const refresh = async (initial = false, force = initial) => {
       if (fetching || !active || (!initial && (document.visibilityState !== "visible" || !navigator.onLine))) return;
+      if (!force && Date.now() - loadedAt < resumeTtlMs) { refreshStatus(); return; }
       fetching = true;
       try {
         const [items, savedLists] = await Promise.all([store.list(), store.columns?.() ?? Promise.resolve(defaultTaskLists())]);
+        loadedAt = Date.now();
         if (active) { setCards(items); setLists(recoverTaskLists(savedLists, items)); setError(""); refreshStatus(); }
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "Não foi possível carregar as tarefas.");
@@ -71,7 +76,7 @@ export function TasksContent({ store = taskBoardStore }: { store?: TaskBoardStor
     // Initial reads also expose the local offline queue; subsequent refreshes require connectivity.
     void refresh(true);
     const unsubscribe = store.subscribe?.(refreshStatus);
-    const sync = () => { void (store.sync?.() ?? Promise.resolve()).then(() => refresh()).catch(refreshStatus); };
+    const sync = () => { void (store.sync?.() ?? Promise.resolve()).then(() => refresh(false, true)).catch(refreshStatus); };
     const resume = () => { void refresh(); };
     window.addEventListener("online", sync);
     window.addEventListener("focus", resume);

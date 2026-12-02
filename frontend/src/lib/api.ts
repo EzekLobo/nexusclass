@@ -2553,6 +2553,27 @@ export const manualOperationsApi = {
     await forAccount(operationUid, () => commitWrites(changed.map((item) => (batch) => batch.set(doc(ref("manual_occurrences", operationUid), item.id), item))));
     return planned;
   },
+  /** One read of classes, courses, occurrences and settings for every active class, and a single batch of changed occurrences. */
+  ensureAllOccurrences: async (): Promise<ManualOccurrence[]> => {
+    const operationUid = authUser().uid;
+    const [classes, courses, existing, settings] = await forAccount(operationUid, () => Promise.all([
+      manualTeachingApi.classes(), manualCoursesApi.list(), manualOperationsApi.occurrences(), teachingSettingsApi.get(),
+    ]));
+    const today = isoToday(), timestamp = now();
+    const planned = classes.filter((item) => item.active).flatMap((classroom) => planManualOccurrences({
+      classroom,
+      course: courses.find((item) => item.id === classroom.course_id) ?? null,
+      existing: existing.filter((item) => item.class_id === classroom.id),
+      from: classroom.first_lesson_date,
+      to: occurrenceHorizon(today, classroom.end_date),
+      defaultRateHistory: settings.rate_history,
+      timestamp,
+    }));
+    const previous = new Map(existing.map((item) => [item.id, item]));
+    const changed = planned.filter((item) => JSON.stringify(previous.get(item.id)) !== JSON.stringify(item));
+    if (changed.length) await forAccount(operationUid, () => commitWrites(changed.map((item) => (batch) => batch.set(doc(ref("manual_occurrences", operationUid), item.id), item))));
+    return planned;
+  },
   saveOccurrence: async (input: ManualOccurrence): Promise<ManualOccurrence> => {
     const operationUid = authUser().uid;
     const ownClass = (await forAccount(operationUid, () => manualTeachingApi.classes())).find((item) => item.id === input.class_id);

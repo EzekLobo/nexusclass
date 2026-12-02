@@ -39,6 +39,8 @@ export type ManualAdapters = {
   operations: {
     occurrences(classId?: string): Promise<ManualOccurrence[]>;
     ensureOccurrences(classId: string): Promise<ManualOccurrence[]>;
+    /** Optional batch form used by screens that need every active class at once. */
+    ensureAllOccurrences?(): Promise<ManualOccurrence[]>;
     saveOccurrence(input: ManualOccurrence): Promise<ManualOccurrence>;
     attendance(classId?: string): Promise<ManualAttendance[]>;
     saveAttendance(input: Omit<ManualAttendance, "id" | "created_at" | "updated_at"> & { id?: string }): Promise<ManualAttendance>;
