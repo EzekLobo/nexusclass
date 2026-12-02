@@ -17,6 +17,7 @@ import { normalizeStudentName } from "@/lib/student-privacy";
 import { normalizePayroll, payrollList } from "@/lib/kodland-payroll";
 import { kodlandDeliveryState, type KodlandTaskProgress } from "@/lib/kodland-task-progress";
 import { KodlandLoginError, loginKodland } from "@/lib/kodland-sso";
+import { cachedKodlandToken, forgetKodlandToken, kodlandSessionKey, rememberKodlandToken } from "@/lib/kodland-session-cache";
 
 export const runtime = "nodejs";
 
@@ -409,12 +410,27 @@ export function availabilityFromTeacherTimetable(
   });
 }
 
+/** Credential/configuration problems fall back to the REST lookup; an invalid token never does. */
+const adminUnavailable = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /credential|service account|default credentials|private key|project id|projectId|Must initialize|getaddrinfo|ENOTFOUND|ECONNREFUSED|Cannot find (package|module)|ERR_MODULE_NOT_FOUND|server-only/i.test(message);
+};
+
 async function requireFirebaseUser(request: NextRequest) {
   const idToken = request.headers
     .get("authorization")
     ?.replace(/^Bearer\s+/i, "");
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!idToken || !apiKey) return null;
+  if (!idToken) return null;
+  // Verify locally with the Admin SDK when configured: one less network round trip per sync.
+  // The module is loaded lazily so environments without server credentials keep the REST path.
+  try {
+    const { getAdminAuth } = await import("@/lib/firebase-admin");
+    return (await getAdminAuth().verifyIdToken(idToken)).uid;
+  } catch (error) {
+    if (!adminUnavailable(error)) return null;
+  }
+  if (!apiKey) return null;
   const response = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
     {
@@ -470,6 +486,15 @@ const waitForRetry = async (response: Response) => {
     : 350;
   await new Promise<void>((resolve) => setTimeout(resolve, delay));
 };
+
+async function kodlandSession(username: string, password: string): Promise<{ token: string; cached: boolean; key: string }> {
+  const key = kodlandSessionKey(username, password);
+  const cached = cachedKodlandToken(key);
+  if (cached) return { token: cached, cached: true, key };
+  const token = await kodlandLogin(username, password);
+  rememberKodlandToken(key, token);
+  return { token, cached: false, key };
+}
 
 async function kodlandLogin(username: string, password: string) {
   try { return await loginKodland(username, password); }
@@ -1895,8 +1920,14 @@ async function scopedSnapshot(input: KodlandScopedRequest, groups: Group[], teac
 }
 
 export async function POST(request: NextRequest) {
+  return handleSync(request, await request.text(), 0);
+}
+
+async function handleSync(request: NextRequest, rawBody: string, attempt: number): Promise<Response> {
   const syncId = syncReference(request);
   const startedAt = Date.now();
+  let kodlandSessionKeyUsed = "";
+  let kodlandTokenReused = false;
   let stage = "firebase_auth";
   const trace = (event: string, counts: Record<string, number> = {}) => {
     console.info("[kodland-sync]", JSON.stringify({
@@ -1970,7 +2001,7 @@ export async function POST(request: NextRequest) {
       followup_scope?: "activities" | "attendance";
     };
     try {
-      body = (await request.json()) as typeof body;
+      body = JSON.parse(rawBody) as typeof body;
     } catch {
       trace("invalid_request");
       return syncResponse(syncId, { code: "invalid_request" }, 400);
@@ -1991,7 +2022,10 @@ export async function POST(request: NextRequest) {
       return syncResponse(syncId, { code: "invalid_request" }, 400);
     }
     if (body.followup_scope !== undefined && !["activities", "attendance"].includes(body.followup_scope)) return syncResponse(syncId, { code: "invalid_request" }, 400);
-    const token = await runStage("kodland_auth", () => kodlandLogin(username, password));
+    const session = await runStage("kodland_auth", () => kodlandSession(username, password));
+    const token = session.token;
+    kodlandSessionKeyUsed = session.key;
+    kodlandTokenReused = session.cached;
     if (mode === "courses") {
       const available = await runStage("courses", () => coursesForTeacher(token));
       const cache: CourseLessonCache = { catalog: new Map() };
@@ -2364,6 +2398,13 @@ export async function POST(request: NextRequest) {
     const known = error instanceof SyncFailure ? error : null;
     const status = known?.status ?? 502;
     const code = known?.code ?? "unexpected_sync_failure";
+    if (code === "kodland_session_expired" && kodlandSessionKeyUsed) {
+      forgetKodlandToken(kodlandSessionKeyUsed);
+      if (kodlandTokenReused && attempt === 0) {
+        trace("retry_with_fresh_login");
+        return handleSync(request, rawBody, 1);
+      }
+    }
     console.error("[kodland-sync]", JSON.stringify({
       syncId,
       event: "failed",

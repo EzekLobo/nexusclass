@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { resetKodlandTokenCache } from "@/lib/kodland-session-cache";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetKodlandTokenCache(); });
 
 function provider(balance: unknown, fail = false) {
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test");

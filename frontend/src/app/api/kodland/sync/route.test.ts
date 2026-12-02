@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetKodlandTokenCache } from "@/lib/kodland-session-cache";
+afterEach(() => resetKodlandTokenCache());
 import { NextRequest } from "next/server";
 import {
   availabilityFromTeacherTimetable,

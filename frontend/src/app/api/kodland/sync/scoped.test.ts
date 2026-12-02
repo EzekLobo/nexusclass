@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetKodlandTokenCache } from "@/lib/kodland-session-cache";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
 import { callFromNearest, classroomUrl, extraReportOutcome, scopedOccurrenceKey, type KodlandScopedOccurrence, type KodlandScopedRequest } from "@/lib/kodland-scoped-sync";
@@ -24,7 +25,7 @@ function mockSource(overrides: Record<string, unknown> = {}) {
   vi.stubGlobal("fetch", fetch); return fetch;
 }
 beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test"); vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "test-project"); vi.spyOn(Date, "now").mockReturnValue(now); vi.spyOn(console, "info").mockImplementation(() => undefined); vi.spyOn(console, "error").mockImplementation(() => undefined); });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetKodlandTokenCache(); });
 
 describe("operational synchronization scopes", () => {
   it("updates activities and points without presence, schedule, profiles, materials or availability", async () => {

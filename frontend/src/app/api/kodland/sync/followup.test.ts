@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetKodlandTokenCache } from "@/lib/kodland-session-cache";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
 const token = `header.${Buffer.from(JSON.stringify({ user_id: 22 })).toString("base64url")}.signature`;
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetKodlandTokenCache(); });
 function mockProvider({ attendanceFails = false, rankingFails = false, invalidGroups = false, repeatGroups = false, score = 150, taskStatus = "TASK_NOT_SUBMITTED", timeline = [{ lesson_id: "l", lesson_passed: true }] } = {}) {
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test");
   vi.spyOn(console, "info").mockImplementation(() => undefined);

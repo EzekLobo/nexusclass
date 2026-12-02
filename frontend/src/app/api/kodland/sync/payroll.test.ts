@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetKodlandTokenCache } from "@/lib/kodland-session-cache";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetKodlandTokenCache(); });
 const token = `header.${Buffer.from(JSON.stringify({ user_id: 22 })).toString("base64url")}.signature`;
 const request = (periodId?: string) => new NextRequest("https://example.test/api/kodland/sync", {
   method: "POST", headers: { authorization: "Bearer firebase-token", "content-type": "application/json" },
