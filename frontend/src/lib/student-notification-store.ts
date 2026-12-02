@@ -162,13 +162,7 @@ export function createStudentNotificationStore(uid: string): StudentNotification
   };
   const cases = async (force = false) => {
     const state = await local();
-    if (!state?.active) {
-      try {
-        const rows = await bounded(remote.cases, "Histórico de notificações"); owner(uid);
-        await update(cache => { cache.cases = rows; cache.remoteCasesAt = Date.now(); }); return rows;
-      } catch (error) { owner(uid); if (state?.notificationCache) return state.notificationCache.cases; throw error; }
-    }
-    const cached = state.notificationCache;
+    const cached = state?.notificationCache;
     if (!force && cached && Date.now() - (cached.remoteCasesAt ?? 0) < 6 * 3600000) return cached.cases;
     try {
       const rows = await bounded(remote.cases, "Histórico de notificações"); owner(uid);
@@ -187,18 +181,16 @@ export function createStudentNotificationStore(uid: string): StudentNotification
     settings, cases,
     saveSettings: async input => { const value = await remote.saveSettings(input); owner(uid); await update(cache => { cache.settings = value; cache.settingsAt = Date.now(); }); return value; },
     reconcile: async (items, timestamp, coverage) => {
-      if (!(await local())?.active) return remote.reconcile(items, timestamp, coverage);
       const saved = await update(cache => { cache.cases = reconcileNotificationCases(cache.cases, items, timestamp, coverage); });
       return saved.notificationCache!.cases;
     },
     markRead: async (id, revision) => {
-      if (!(await local())?.active) return remote.markRead(id, revision);
       await update(cache => { const item = cache.cases.find(row => row.id === id); if (!item || item.notification.revision !== revision) throw new Error("A pendência foi atualizada. Atualize a central."); item.read_revision = revision; });
       notifyStudentNotificationsChanged("history");
     },
     confirmContact: async (id, revision) => {
-      const state = await local(); if (!state?.active) return remote.confirmContact(id, revision);
-      const cached = state.notificationCache?.cases.find(item => item.id === id);
+      const state = await local();
+      const cached = state?.notificationCache?.cases.find(item => item.id === id);
       if (!cached || cached.notification.revision !== revision) throw new Error("A pendência foi atualizada. Atualize a central.");
       const target = doc(getFirebaseDb(), "users", uid, "notification_cases", id);
       const timestamp = new Date().toISOString();

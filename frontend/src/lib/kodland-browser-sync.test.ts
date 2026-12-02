@@ -2,7 +2,6 @@ import { scopedOccurrenceKey, type KodlandScopedOccurrence } from "./kodland-sco
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { KodlandBrowserState } from "./kodland-browser-cache";
 const state = vi.hoisted(() => ({ uid: "local-owner", disk: null as KodlandBrowserState | null, fail: false, calls: [] as string[] }));
-vi.mock("./kodland-storage-policy", () => ({ kodlandStoragePolicy: async () => "browser" }));
 vi.mock("./kodland-sync-lock", async original => ({
  ...await original<typeof import("./kodland-sync-lock")>(),
  withKodlandSyncLock: () => { throw new Error("Remote write queue must not block local sync"); },
@@ -33,7 +32,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("sincroniza turmas e acompanhamento sem nenhuma dependência de Firestore", async () => {
  const result = await kodlandApi.syncAll("teacher", "not-a-real-password", undefined, { storage: "browser" });
  expect(result).toMatchObject({ storage: "browser", group_count: 1, student_count: 1 });
- expect(state.calls).toEqual(["essential", "corrections"]);
+ expect(state.calls).toEqual(["essential", "corrections", "payroll"]);
  expect((await kodlandApi.groups()).items).toMatchObject([{ title: "Turma" }]);
  expect((await kodlandApi.attendance()).items).toMatchObject([{ status: "ABSENT" }]);
  expect((await kodlandApi.taskProgress()).items).toMatchObject([{ state: "missing" }]);

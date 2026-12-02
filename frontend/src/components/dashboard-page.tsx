@@ -913,7 +913,7 @@ function DashboardPageContent({ uid }: { uid: string }) {
   useEffect(() => { if (dashboard) financialSnapshots.set(uid, { dashboard, updatedAt: financeUpdatedAt }); }, [uid, dashboard, financeUpdatedAt]);
   const notifications = useStudentNotifications();
   const readFinancial = useCallback(async (local: boolean) => {
-    const read = () => readKodlandLocal(() => dashboardApi.get({ useLocalKodland: local }), crypto.randomUUID(), "Resumo financeiro", 8000);
+    const read = () => readKodlandLocal(() => dashboardApi.get(), crypto.randomUUID(), "Resumo financeiro", 8000);
     const awaitingEntry = !financialReady.current;
     const initial = await read();
     setDashboard(current => current ?? initial);
@@ -937,7 +937,7 @@ function DashboardPageContent({ uid }: { uid: string }) {
     try {
       const result = await syncPaymentsOnEntry(dashboard.payments, { timeZone: DEFAULT_SYNC_TIME_ZONE, refreshOnEntry: true, force: true });
       if (["pending", "auth_required", "credentials_required"].includes(result.status)) throw new Error("Não foi possível atualizar os pagamentos. Exibindo os dados salvos.");
-      setDashboard(await dashboardApi.get({ useLocalKodland: localOnly }));
+      setDashboard(await dashboardApi.get());
       if (!localOnly) { const payroll = await kodlandPayrollApi.get(); if (payroll.last_sync) setFinanceUpdatedAt(payroll.last_sync); }
     } catch (error) { setFinancialNotice(error instanceof Error ? error.message : "Não foi possível atualizar o resumo financeiro."); }
     finally { setFinanceRefreshing(false); }
@@ -1025,7 +1025,7 @@ function DashboardPageContent({ uid }: { uid: string }) {
       }
       if (domains.has("ranking")) updates.push(kodlandApi.students().then(result => { if (active) setStudents(current => reuseSyncedRows(current, result.items)); }));
       if (domains.has("activities")) updates.push(kodlandApi.reviews().then(result => { if (active) setReviews(current => reuseSyncedRows(current, result.items)); }));
-      if (domains.has("payments") && financialReady.current) updates.push(dashboardApi.get({ useLocalKodland: localOnly }).then(result => { if (active) setDashboard(result); }));
+      if (domains.has("payments") && financialReady.current) updates.push(dashboardApi.get().then(result => { if (active) setDashboard(result); }));
       void Promise.all(updates).catch(() => { if (active) setRefreshNotice("Os dados foram atualizados. Não foi possível recarregar esta área; tente atualizar a página."); });
     });
     return () => { active = false; unsubscribe(); };

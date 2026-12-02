@@ -1,7 +1,7 @@
 import { kodlandReadPreference } from "./kodland-read-preference";
 import { readKodlandLocal } from "./kodland-sync-client";
 import { kodlandNotificationCalendar } from "./kodland-notification-calendar";
-import { readKodlandBrowser } from "./kodland-browser-cache";
+import { readKodlandBrowser, type BrowserRow } from "./kodland-browser-cache";
 import { kodlandApi, manualOperationsApi, manualPedagogyApi, manualTeachingApi, tutorPreferencesApi, type KodlandAttendance, type KodlandGroup, type KodlandStudent } from "./api";
 import { attendanceLessonParts, lessonForAttendance } from "./attendance-schedule";
 import type { DemoSnapshot } from "./demo-snapshot";
@@ -125,8 +125,9 @@ export function clearStudentNotificationSourceCache(manual = true) { cache.clear
 export async function loadStudentNotificationSource(uid: string, settings: NotificationSettings, force = false): Promise<NotificationSource> {
   const owner = () => { if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("Sua conta foi alterada. Entre novamente."); };
   owner();
-  const local = await readKodlandBrowser(uid); owner();
-  if (local?.active) {
+  // Kodland data comes from the browser copy only; an account without one yet has no Kodland lessons to evaluate.
+  const local = (await readKodlandBrowser(uid)) ?? { collections: {} as Record<string, BrowserRow[]>, groupCompletedAt: {} as Record<string, string>, attendanceCompletedAt: {} as Record<string, string>, updatedAt: "" }; owner();
+  {
     const preferences = await kodlandReadPreference(() => tutorPreferencesApi.get(), true); owner();
     const enabled = preferences.kodland_enabled;
     const manual = await loadManualNotificationSource(uid, force); owner();
@@ -141,33 +142,6 @@ export async function loadStudentNotificationSource(uid: string, settings: Notif
     const archived = ((local.collections.kodland_groups ?? []) as unknown as KodlandGroup[]).filter(group => !enabled || group.archived).map(group => group.external_id);
     return { ...normalizeNotificationSource(snapshot, settings), loaded_at: local.updatedAt, coverage: { manual: Boolean(manual), attendance: [...attendance, ...archived], activities: [...activities, ...archived] } };
   }
-  let current = cache.get(uid);
-  if (force || !current || current.expires <= Date.now()) {
-    const promise = (async (): Promise<NotificationSourceSnapshot> => {
-      const browserOnly = Boolean((await readKodlandBrowser(uid))?.active);
-      const preferences = await kodlandReadPreference(() => tutorPreferencesApi.get(), browserOnly);
-      const before = preferences.kodland_enabled ? await kodlandApi.notificationSyncStatus() : null;
-      const partial = before && "group_status" in before && before.group_status && Object.keys(before.group_status).length > 0 && (before.main_status === "complete" || before.mode === "corrections");
-      if (before && before.status !== "complete" && !partial) throw new Error("A sincronização Kodland está incompleta. Os alertas anteriores serão preservados; conclua uma sincronização para atualizar.");
-      const [manualClasses, manualStudents, manualOccurrences, manualAttendance, manualActivities, groups, students, attendance, lessons, taskProgress] = await Promise.all([
-        manualTeachingApi.classes(), manualTeachingApi.students(), manualOperationsApi.occurrences(), manualOperationsApi.attendance(), manualPedagogyApi.activities(),
-        preferences.kodland_enabled ? kodlandApi.groups().then(result => result.items) : Promise.resolve([]),
-        preferences.kodland_enabled ? kodlandApi.students().then(result => result.items) : Promise.resolve([]),
-        preferences.kodland_enabled ? kodlandApi.attendance().then(result => result.items) : Promise.resolve([]),
-        preferences.kodland_enabled ? kodlandApi.lessons().then(result => result.items) : Promise.resolve([]),
-        preferences.kodland_enabled ? kodlandApi.taskProgress().then(result => result.items) : Promise.resolve([]),
-      ]);
-      const after = preferences.kodland_enabled ? await kodlandApi.notificationSyncStatus() : null;
-      owner();
-      if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error("Os dados foram atualizados durante a leitura. Atualize as notificações novamente.");
-      const ready = partial ? groups.filter(group => group.archived || before.group_status?.[group.external_id] === "complete").map(group => group.external_id) : null;
-      return { manualClasses, manualStudents, manualOccurrences, manualAttendance, manualActivities, groups, students, attendance: ready ? attendance.filter(item => ready.includes(item.external_class_id)) : attendance, lessons, taskProgress: ready ? taskProgress.filter(item => ready.includes(item.external_class_id)) : taskProgress, ...(ready ? { coverage: { manual: true, attendance: ready, activities: ready } } : {}) };
-    })();
-    current = { promise, loadedAt: new Date().toISOString(), expires: Date.now() + 6 * 3600000 }; cache.set(uid, current);
-    promise.catch(() => { if (cache.get(uid)?.promise === promise) cache.delete(uid); });
-  }
-  const snapshot = await current.promise; owner();
-  return { ...normalizeNotificationSource(snapshot, settings), loaded_at: current.loadedAt, coverage: snapshot.coverage };
 }
 export const demoStudentNotificationSource = (snapshot: DemoSnapshot, settings: NotificationSettings) => normalizeNotificationSource(snapshot.tutorPreferences.kodland_enabled ? snapshot : { ...snapshot, groups: [], students: [], attendance: [], lessons: [] }, settings);
 
@@ -175,8 +149,6 @@ export const demoStudentNotificationSource = (snapshot: DemoSnapshot, settings: 
 export async function loadBrowserKodlandNotificationSource(uid: string, settings: NotificationSettings): Promise<NotificationSource> {
   const owner = () => { if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("Sua conta foi alterada."); };
   owner();
-  const state = await readKodlandBrowser(uid);
-  if (!state?.active) return loadStudentNotificationSource(uid, settings);
   const [groups, students, attendance, lessons, taskProgress] = await Promise.all([kodlandApi.groups(), kodlandApi.students(), kodlandApi.attendance(), kodlandApi.lessons(), kodlandApi.taskProgress()]);
   owner();
   return normalizeNotificationSource({ manualClasses: [], manualStudents: [], manualOccurrences: [], manualAttendance: [], manualActivities: [], groups: groups.items, students: students.items, attendance: attendance.items, lessons: lessons.items, taskProgress: taskProgress.items }, settings);

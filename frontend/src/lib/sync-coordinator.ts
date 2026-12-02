@@ -1,6 +1,6 @@
 import { getFirebaseAuth } from "./firebase";
 import { publishSyncDataChanged, type SyncDataDomain, type SyncDataEvent } from "./sync-events";
-import { createFirestoreSyncStateStore, type SyncIdentity, type SyncState, type SyncStateStore } from "./sync-state";
+import { createLocalSyncStateStore, type SyncIdentity, type SyncState, type SyncStateStore } from "./sync-state";
 import type { SyncScope } from "./sync-policy";
 
 export class SyncCancelledError extends Error {
@@ -177,7 +177,7 @@ export function getSyncCoordinator(uid: string): SyncCoordinator {
   for (const [owner, coordinator] of coordinators) if (owner !== uid) { coordinator.dispose(); coordinators.delete(owner); }
   let coordinator = coordinators.get(uid);
   if (!coordinator) {
-    coordinator = new SyncCoordinator({ uid, store: createFirestoreSyncStateStore(uid), currentOwner: () => getFirebaseAuth().currentUser?.uid ?? null });
+    coordinator = new SyncCoordinator({ uid, store: createLocalSyncStateStore(uid), currentOwner: () => getFirebaseAuth().currentUser?.uid ?? null });
     coordinators.set(uid, coordinator);
   }
   return coordinator;

@@ -83,11 +83,14 @@ export async function readKodlandBrowser(uid: string): Promise<KodlandBrowserSta
   const value = await cachedBrowserState(uid);
   return value ? structuredClone(value) : null;
 }
+/** Kodland-sourced collections live only in the browser copy; Firestore never mirrors them. */
+export const kodlandBrowserCollections = ["kodland_groups", "kodland_students", "kodland_reviews", "kodland_attendance", "kodland_lessons", "kodland_task_progress", "kodland_extra_lessons", "kodland_availability", "kodland_payroll_periods", "kodland_payroll_sync", "kodland_payroll_settings"] as const;
 export function browserCollection(name: string) {
-  return ["kodland_groups", "kodland_students", "kodland_reviews", "kodland_attendance", "kodland_lessons", "kodland_task_progress", "kodland_extra_lessons", "kodland_availability"].includes(name);
+  return (kodlandBrowserCollections as readonly string[]).includes(name);
 }
+/** Null means "not a browser collection"; an account without a local copy yet reads an empty list. */
 export async function readKodlandBrowserRows(uid: string, name: string): Promise<BrowserRow[] | null> {
   if (!browserCollection(name)) return null;
   const state = await cachedBrowserState(uid);
-  return state?.active ? structuredClone(state.collections[name] ?? []) : null;
+  return structuredClone(state?.collections[name] ?? []);
 }

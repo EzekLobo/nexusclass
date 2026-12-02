@@ -74,16 +74,6 @@ describe("only received payments freeze their lessons", () => {
   });
 });
 
-it("keeps the automatic extra recording and final check across a real manual schedule persistence", async () => {
-  const extra = { id: "kodland-extra-1", external_student_id: "s", student_name: "Synthetic", external_class_id: "g", external_class_name: "Group", lesson_date: "2026-10-29", start_time: "18:00", end_time: "19:00", status: "planned", completed: false };
-  const saved = { ...extra, recording_url: "https://example.test/extra-recording", final_checked_at: "2026-10-30T03:00:00Z", created_at: "2026-10-01" };
-  data.records.set("users/A/kodland_extra_lessons/kodland-extra-1", saved);
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ groups: [], students: [], reviews: [], attendance: [], lessons: [], extra_lessons: [extra], extra_lessons_synced: true, extra_lessons_complete: true, availability: [], availability_synced: false })));
-  const { kodlandApi } = await import("./api");
-  const context = { uid: "A", signal: new AbortController().signal, assertCurrent: () => undefined, assertLease: async () => undefined, previous: {} };
-  await kodlandApi.sync("synthetic", "synthetic", "schedule", {}, context as never);
-  expect(data.records.get("users/A/kodland_extra_lessons/kodland-extra-1")).toMatchObject({ recording_url: saved.recording_url, final_checked_at: saved.final_checked_at });
-});
 it("cancels dashboard materialization before backfilling records from a different session", async () => {
   data.records.set(`users/A/payments/${date}`, { payment_date: date, status: "RECEIVED", received_at: "2026-10-30T12:00:00Z" });
   data.onRead = () => { data.uid = "B"; };

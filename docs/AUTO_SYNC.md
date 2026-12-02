@@ -26,7 +26,7 @@ Atividades e Presença executam `profiles` na entrada para carregar o contato `p
 | Extratos/notificações | Mudanças de pagamento invalidam os dados derivados. Presença e atividades notificam o acompanhamento para reler somente fontes alteradas; prazos locais usam o estado já salvo. |
 | Disponibilidade e materiais | Sem atualização automática. Materiais permanecem sob demanda. |
 
-O modo automático não roda uma importação geral de turmas, alunos, disponibilidade ou materiais. Atualização completa permanece uma ação manual explícita. Os escopos automáticos usam consultas e gravações direcionadas por turma ou ocorrência; o modo de armazenamento configurado pelo administrador (Navegador/Firebase) é respeitado.
+O modo automático não roda uma importação geral de turmas, alunos, disponibilidade ou materiais. Atualização completa permanece uma ação manual explícita. Os escopos automáticos usam consultas e gravações direcionadas por turma ou ocorrência; tudo é gravado na cópia local do navegador (ver `docs/KODLAND_BROWSER_CACHE.md`).
 
 ## Retomada e integridade
 
@@ -34,7 +34,7 @@ O modo automático não roda uma importação geral de turmas, alunos, disponibi
 - Alternar ou desligar a integração invalida trabalhos pendentes. A operação manual pausa a automática e mantém prioridade até concluir as gravações.
 - Horários usam `America/Sao_Paulo`. A mudança de data, horário, turma ou origem cria outra ocorrência e não reutiliza links antigos.
 - Falha ou resposta incompleta preserva os dados anteriores. Uma extra somente é encerrada com relatório conhecido; presença só é confirmada quando todos os alunos têm estado reconhecido.
-- Para escopo Navegador, resultados de extras, presença, gravações e chamada são persistidos no cache local sem depender de gravação Firestore.
+- Resultados de extras, presença, gravações e chamada são persistidos no cache local; o estado do agendador (tentativas e leases) fica em `localStorage`, sem gravação Firestore.
 - A rotina depende da aplicação aberta para executar. Reabrir a Agenda permite retomar buscas de extras e gravações pendentes.
 
 ## Arquivos e validação

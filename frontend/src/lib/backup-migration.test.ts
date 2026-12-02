@@ -3,6 +3,7 @@ import { defaultNotificationSettings, evaluateStudentNotifications } from "./stu
 import { reconcileNotificationCases } from "./student-notification-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+type BrowserState = { version: 1; active: boolean; updatedAt: string; coreAt: string; collections: Record<string, Array<Record<string, unknown> & { id: string }>>; groupCompletedAt: Record<string, string>; attendanceCompletedAt?: Record<string, string>; automatic: Record<string, unknown> };
 const fake = vi.hoisted(() => ({
   docs: new Map<string, Record<string, unknown>>(),
   batchSizes: [] as number[],
@@ -10,8 +11,26 @@ const fake = vi.hoisted(() => ({
   queued: [] as string[],
   failMigration: false,
   failBatch: false,
+  browserFail: false,
+  browser: null as BrowserState | null,
   userId: "test-user",
 }));
+const emptyBrowser = (): BrowserState => ({ version: 1, active: false, updatedAt: "", coreAt: "", collections: {}, groupCompletedAt: {}, automatic: {} });
+// Kodland data lives only in the browser copy; this in-memory stand-in replaces IndexedDB.
+vi.mock("./kodland-browser-cache", () => {
+  const collections = ["kodland_groups", "kodland_students", "kodland_reviews", "kodland_attendance", "kodland_lessons", "kodland_task_progress", "kodland_extra_lessons", "kodland_availability", "kodland_payroll_periods", "kodland_payroll_sync", "kodland_payroll_settings"];
+  return {
+    kodlandBrowserCollections: collections,
+    browserCollection: (name: string) => collections.includes(name),
+    readKodlandBrowser: async (uid: string) => uid === fake.userId && fake.browser ? structuredClone(fake.browser) : null,
+    readKodlandBrowserRows: async (uid: string, name: string) => collections.includes(name) ? structuredClone((uid === fake.userId ? fake.browser?.collections[name] : undefined) ?? []) : null,
+    updateKodlandBrowser: async (uid: string, mutate: (value: BrowserState) => void, owner: () => boolean) => {
+      if (fake.browserFail || uid !== fake.userId || !owner()) throw new Error("Não foi possível salvar a cópia no navegador.");
+      const value = structuredClone(fake.browser ?? { version: 1 as const, active: false, updatedAt: "", coreAt: "", collections: {}, groupCompletedAt: {}, automatic: {} });
+      mutate(value); fake.browser = value; return value;
+    },
+  };
+});
 
 vi.mock("@/lib/firebase", () => ({
   getFirebaseAuth: () => ({ currentUser: { uid: fake.userId, email: "teacher@example.test", displayName: "Teacher", getIdToken: async () => "firebase-token" } }),
@@ -100,6 +119,8 @@ beforeEach(() => {
   fake.queued.length = 0;
   fake.failMigration = false;
   fake.failBatch = false;
+  fake.browserFail = false;
+  fake.browser = null;
   fake.userId = "test-user";
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -153,20 +174,22 @@ describe("payroll persistence", () => {
   });
   it("does not overwrite the last import when a detail request fails", async () => {
     install(); await kodlandPayrollApi.sync("tutor", "password");
-    const before = JSON.stringify([...fake.docs]);
+    const before = JSON.stringify(fake.browser);
     install(true);
     await expect(kodlandPayrollApi.sync("tutor", "password")).rejects.toThrow();
-    expect(JSON.stringify([...fake.docs])).toBe(before);
+    expect(JSON.stringify(fake.browser)).toBe(before);
+    expect([...fake.docs.keys()].some(path => path.includes("kodland_payroll"))).toBe(false);
   });
   it("rejects account switching and an existing binding to another teacher", async () => {
     install(false, true);
     await expect(kodlandPayrollApi.sync("tutor", "password")).rejects.toThrow("conta mudou");
-    expect(fake.docs.size).toBe(0);
+    expect(fake.browser).toBeNull();
     fake.userId = "test-user";
-    fake.docs.set(key("kodland_payroll_settings", "connection"), { teacher_id: "33" });
+    fake.browser = { ...emptyBrowser(), active: true, collections: { kodland_payroll_settings: [{ id: "connection", teacher_id: "33" }] } };
     install();
     await expect(kodlandPayrollApi.sync("tutor", "password")).rejects.toThrow("outro professor");
-    expect(fake.docs.size).toBe(1);
+    expect(fake.browser?.collections.kodland_payroll_settings).toEqual([{ id: "connection", teacher_id: "33" }]);
+    expect(fake.browser?.collections.kodland_payroll_periods).toBeUndefined();
   });
 });
 
@@ -212,7 +235,10 @@ describe("backup e migração", () => {
     fake.docs.set(key("kodland_financial_overrides", "override-1"), { id: "override-1", financial_status: "HOLIDAY", created_at: "2026-10-01" });
     fake.docs.set(key("teaching_settings", "finance"), { rate_history: [{ effective_from: "2026-10-13", hourly_rate_cents: 4000 }] });
     fake.docs.set(key("teaching_settings", "preferences"), { default_duration_minutes: 60, kodland_enabled: false });
-    fake.docs.set(key("kodland_payroll_periods", "teacher-period"), { teacher_id: "teacher", period_start: "2026-10-01", entries: [], created_at: "2026-10-01" });
+    fake.browser = { ...emptyBrowser(), active: true, coreAt: "2026-10-01", updatedAt: "2026-10-01", collections: {
+      kodland_payroll_periods: [{ id: "teacher-period", teacher_id: "teacher", period_start: "2026-10-01", entries: [], created_at: "2026-10-01" }],
+      kodland_task_progress: [{ id: "progress-1", external_class_id: "k", external_student_id: "s", lesson_id: "l", task_id: "t", task_title: "Exercício", state: "missing" }],
+    } };
     fake.docs.set(key("payments", "2026-11-15"), { payment_date: "2026-11-15", status: "RECEIVED",
       payment_snapshot: closed, created_at: "2026-10-01" });
     fake.docs.set(key("task_cards", "task-backup"), createTaskCard({ id: "task-backup", title: "Tarefa no backup" }));
@@ -222,12 +248,11 @@ describe("backup e migração", () => {
     const notificationCase = reconcileNotificationCases([], [notification], "2026-10-15T12:00:00Z")[0];
     fake.docs.set(key("notification_settings", "default"), notificationSettings);
     fake.docs.set(key("notification_cases", notification.id), notificationCase);
-    fake.docs.set(key("kodland_task_progress", "progress-1"), { id: "progress-1", external_class_id: "k", external_student_id: "s", lesson_id: "l", task_id: "t", task_title: "Exercício", state: "missing" });
     const exported = await dataApi.export();
     expect(exported).toMatchObject({ schema_version: "4.0", kodland_payroll_periods: [{ teacher_id: "teacher" }], manual_students: [{ name: "Ana" }],
       manual_class_groups: [{ name: "Autônomas" }], manual_classes: [{ name: "Própria", group_id: "personal-1" }], teaching_settings: { id: "finance" },
       payment_confirmations: [{ payment_snapshot: closed }] });
-    fake.docs.clear();
+    fake.docs.clear(); fake.browser = null;
   fake.reads.length = 0;
     const preview = await dataApi.previewImport(exported);
     expect(preview.task_card_count).toBe(1);
@@ -240,8 +265,11 @@ describe("backup e migração", () => {
     expect(fake.docs.get(key("task_settings", "lists"))?.lists).toHaveLength(3);
     expect(fake.docs.get(key("notification_settings", "default"))).toEqual(notificationSettings);
     expect(fake.docs.get(key("notification_cases", notification.id))).toMatchObject(notificationCase);
-    expect(fake.docs.get(key("kodland_task_progress", "progress-1"))?.state).toBe("missing");
-    expect(fake.docs.get(key("kodland_payroll_periods", "teacher-period"))?.teacher_id).toBe("teacher");
+    const restored = fake.browser as BrowserState | null;
+    expect(restored?.collections.kodland_task_progress?.[0]).toMatchObject({ id: "progress-1", state: "missing" });
+    expect(restored?.collections.kodland_payroll_periods?.[0]).toMatchObject({ id: "teacher-period", teacher_id: "teacher" });
+    expect(restored?.active).toBe(true);
+    expect([...fake.docs.keys()].some(path => path.includes("/kodland_task_progress/") || path.includes("/kodland_payroll_periods/"))).toBe(false);
     expect(fake.docs.get(key("manual_classes", "own-1"))?.rate_history).toEqual([
       { effective_from: "2026-10-13", hourly_rate_cents: 5000 },
     ]);
@@ -291,7 +319,7 @@ describe("backup e migração", () => {
       ["kodland_groups", "kodland_lessons", "kodland_extra_lessons"].includes(name) ? [] : null,
     );
     try {
-      const result = await dashboardApi.get({ useLocalKodland: true });
+      const result = await dashboardApi.get();
       expect(result.payments.find(item => item.payment_date === "2026-11-15")?.total_cents).toBe(3000);
       for (const name of ["kodland_groups", "kodland_lessons", "kodland_extra_lessons"]) expect(cached).toHaveBeenCalledWith("test-user", name);
     } finally { cached.mockRestore(); }
@@ -318,7 +346,7 @@ describe("backup e migração", () => {
 describe("ephemeral classroom state in portable backups", () => {
   it("strips call sessions, preserves final extra checks, and clears pre-existing sessions on restore", async () => {
     const id = "kodland-extra-session", checked = "2026-10-28T12:00:00Z";
-    fake.docs.set(key("kodland_extra_lessons", id), { id, external_student_id: "7", student_name: "Student", external_class_id: "g1", external_class_name: "Group", lesson_date: "2026-10-27", start_time: "18:00", end_time: "19:00", completed: false, status: "PENDING", final_checked_at: checked, recording_url: "https://recording.example.test/1", call_url: "https://learn.kodland.org/pt/class-room?sessionId=private-session", call_occurrence_key: "occurrence", call_checked_at: checked, call_expires_at: checked, created_at: checked });
+    fake.browser = { ...emptyBrowser(), active: true, coreAt: checked, updatedAt: checked, collections: { kodland_extra_lessons: [{ id, external_student_id: "7", student_name: "Student", external_class_id: "g1", external_class_name: "Group", lesson_date: "2026-10-27", start_time: "18:00", end_time: "19:00", completed: false, status: "PENDING", final_checked_at: checked, recording_url: "https://recording.example.test/1", call_url: "https://learn.kodland.org/pt/class-room?sessionId=private-session", call_occurrence_key: "occurrence", call_checked_at: checked, call_expires_at: checked, created_at: checked }] } };
     fake.docs.set(key("sync_status", "auto_lock"), { token: "private-lease", expires_at: 1234 });
     const exported = await dataApi.export();
     const extra = (exported.kodland_extra_lessons as Record<string, unknown>[])[0];
@@ -326,10 +354,11 @@ describe("ephemeral classroom state in portable backups", () => {
     for (const field of ["call_url", "call_occurrence_key", "call_checked_at", "call_expires_at"]) expect(extra).not.toHaveProperty(field);
     expect(exported).not.toHaveProperty("sync_status"); expect(JSON.stringify(exported)).not.toContain("private-lease");
     await dataApi.import({ ...exported, exported_at: "session-import", kodland_extra_lessons: [{ ...extra, call_url: "https://learn.kodland.org/class-room?sessionId=untrusted-restored", call_occurrence_key: "stale" }] });
-    const restored = fake.docs.get(key("kodland_extra_lessons", id))!;
+    const restored = fake.browser!.collections.kodland_extra_lessons[0];
     expect(restored.call_url).toBe(""); expect(restored.call_occurrence_key).toBe("");
     expect(restored.final_checked_at).toBe(checked); expect(restored.recording_url).toBe("https://recording.example.test/1");
     await dataApi.reset("password"); expect(fake.docs.has(key("sync_status", "auto_lock"))).toBe(false);
+    expect(fake.browser?.collections.kodland_extra_lessons).toBeUndefined();
   });
 });
 
@@ -348,51 +377,45 @@ describe("remote synchronization lock and backup queue remain distinct", () => {
 
 describe("persistência e atualização dos alertas Kodland", () => {
   const install = (groups: Array<{ external_id: string; archived: boolean }> = []) => {
-    fake.docs.set(key("kodland_students", "s"), { id: "s", name: "Ana", phone: "5511999990000" });
-    fake.docs.set(key("kodland_lessons", "l"), { title: "M1L1", classroom_tasks: [{ title: "Projeto", url: "https://example.test/task/1" }], materials_status: "ready" });
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ groups, students: [], reviews: [], lessons: [], extra_lessons: [], availability: [], review_group_ids: ["g"], attendance_group_ids: ["g"], attendance: [{ id: "a", external_class_id: "g", external_student_id: "s", status: "ABSENT" }], task_progress: [{ id: "p", external_class_id: "g", external_student_id: "s", lesson_id: "l", task_id: "t", task_title: "Projeto", state: "missing" }] })));
+    fake.browser = { ...emptyBrowser(), active: true, coreAt: "2026-10-01", updatedAt: "2026-10-01", collections: {
+      kodland_groups: [{ id: "g", external_id: "g", title: "Turma", archived: false, local_class_id: "own-link" }],
+      kodland_students: [{ id: "s", external_id: "s", external_class_id: "g", name: "Ana", phone: "5511999990000" }],
+      kodland_lessons: [{ id: "l", external_class_id: "g", source_lesson_id: "l", title: "M1L1", classroom_tasks: [{ title: "Projeto", url: "https://example.test/task/1" }], materials_status: "ready" }],
+    } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ groups: groups.length ? groups.map(group => ({ ...group, title: "Turma" })) : [{ external_id: "g", title: "Turma", archived: false }], students: [], reviews: [], lessons: [], extra_lessons: [], availability: [], review_group_ids: ["g"], attendance_group_ids: ["g"], attendance: [{ id: "a", external_class_id: "g", external_student_id: "s", status: "ABSENT" }], task_progress: [{ id: "p", external_class_id: "g", external_student_id: "s", lesson_id: "l", task_id: "t", task_title: "Projeto", state: "missing" }] })));
   };
-  it("sinaliza notificações somente após persistir presença/progresso e concluir os marcadores", async () => {
+  it("sinaliza notificações somente após persistir presença/progresso na cópia local", async () => {
     install();
     const event = vi.fn((dispatched: Event) => {
       expect(["nexusclass:notifications-changed", "nexusclass:sync-data-changed", "nexusclass:kodland-synced"]).toContain(dispatched.type);
-      expect(fake.docs.get(key("sync_status", "kodland"))?.status).toBe("complete");
-      expect(fake.docs.get(key("sync_status", "corrections"))?.status).toBe("complete");
-      expect(fake.docs.get(key("kodland_attendance", "a"))?.status).toBe("ABSENT");
-      expect(fake.docs.get(key("kodland_task_progress", "p"))?.state).toBe("missing");
+      expect(fake.browser?.collections.kodland_attendance?.[0]).toMatchObject({ status: "ABSENT" });
+      expect(fake.browser?.collections.kodland_task_progress?.[0]).toMatchObject({ state: "missing" });
       return true;
     });
-    vi.stubGlobal("window", { dispatchEvent: event });
+    vi.stubGlobal("window", { dispatchEvent: event, localStorage: { setItem() {}, getItem: () => null, removeItem() {} } });
     await kodlandApi.sync("fixture", "fixture", "corrections", { correctionGroupIds: ["g"], refreshSchedule: false });
-    expect(event.mock.calls.map(([event]) => event.type)).toEqual(["nexusclass:notifications-changed", "nexusclass:sync-data-changed", "nexusclass:kodland-synced"]);
-    expect(fake.docs.get(key("kodland_students", "s"))?.phone).toBe("5511999990000");
-    expect(fake.docs.get(key("kodland_lessons", "l"))?.materials_status).toBe("ready");
+    expect(event.mock.calls.map(([event]) => event.type)).toContain("nexusclass:notifications-changed");
+    expect(fake.browser?.collections.kodland_students[0].phone).toBe("5511999990000");
+    expect(fake.browser?.collections.kodland_lessons[0].materials_status).toBe("ready");
     expect((await kodlandApi.followupState()).updatedAt.g).toBeTruthy();
+    expect([...fake.docs.keys()].some(path => path.includes("/kodland_") || path.includes("/sync_status/"))).toBe(false);
   });
   it("desativa uma turma arquivada na Kodland sem substituir telefone e materiais", async () => {
     install([{ external_id: "g", archived: true }]);
-    fake.docs.set(key("kodland_groups", "g"), { id: "g", external_id: "g", archived: false, local_class_id: "own-link" });
     await kodlandApi.sync("fixture", "fixture", "corrections", { refreshSchedule: false });
-    expect(fake.docs.get(key("kodland_groups", "g"))).toMatchObject({ archived: true, local_class_id: "own-link" });
-    expect(fake.docs.get(key("kodland_students", "s"))?.phone).toBe("5511999990000");
+    expect(fake.browser?.collections.kodland_groups[0]).toMatchObject({ archived: true, local_class_id: "own-link" });
+    expect(fake.browser?.collections.kodland_students[0].phone).toBe("5511999990000");
   });
-  it("falha de gravação não notifica nem pode ser encoberta por outra sincronização", async () => {
-    install(); fake.failBatch = true;
-    const event = vi.fn(); vi.stubGlobal("window", { dispatchEvent: event });
+  it("falha de gravação local não notifica nem descarta a cópia anterior", async () => {
+    install(); const before = JSON.stringify(fake.browser); fake.browserFail = true;
+    const event = vi.fn(); vi.stubGlobal("window", { dispatchEvent: event, localStorage: { setItem() {}, getItem: () => null, removeItem() {} } });
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      await expect(kodlandApi.sync("fixture", "fixture", "corrections", { refreshSchedule: false })).rejects.toThrow("NexusClass");
+      await expect(kodlandApi.sync("fixture", "fixture", "corrections", { refreshSchedule: false })).rejects.toThrow("cópia no navegador");
       expect(event).not.toHaveBeenCalled();
-      fake.docs.set(key("sync_status", "kodland"), { status: "complete", sync_id: "schedule-refresh" });
-      expect(await kodlandApi.notificationSyncStatus()).toMatchObject({ status: "failed", followup_status: "failed" });
+      expect(JSON.stringify(fake.browser)).toBe(before);
     } finally { errorLog.mockRestore(); }
   });
-});
-
-it("uma turma atualizada não encobre uma turma cujo progresso ficou incompleto", async () => {
-  fake.docs.set(key("sync_status", "kodland"), { status: "complete", sync_id: "newer" });
-  fake.docs.set(key("sync_status", "corrections"), { status: "complete", group_status: { a: "failed", b: "complete" } });
-  expect(await kodlandApi.notificationSyncStatus()).toMatchObject({ status: "failed" });
 });
 
 it("reuses dashboard inputs for every manual class and only persists changed occurrences",async()=>{

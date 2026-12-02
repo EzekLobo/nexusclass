@@ -1,7 +1,7 @@
 import { syncedCollectionsChanged } from "./synced-collections";
 import { manualGradingFields, manualGradingForEdit, type ManualGradingFields } from "./manual-grading";
 import { AccountReadCache } from "./account-read-cache";
-import { activityRowInScope, markRefreshed, refreshStamp, type ActivityWindow } from "./automatic-refresh-cache";
+import { activityRowInScope, markRefreshed, type ActivityWindow } from "./automatic-refresh-cache";
 import { nextMonthPayroll, type NextMonthPayroll } from "./next-month-payroll";
 import { studentLessonCreditsPatch, studentProfileUpdates } from "@/lib/student-profile";
 import { sanitizeKodlandStudentRecord, sanitizeManualStudentRecord } from "@/lib/student-privacy";
@@ -11,12 +11,11 @@ import { getSyncCoordinator, type SyncExecutionContext } from "./sync-coordinato
 import { publishSyncDataChanged, subscribeSyncDataChanged, kodlandSyncDomains, type SyncDataDomain } from "./sync-events";
 import { scopedOccurrenceKey, scopedOccurrence, validClassroomUrl, type KodlandScopedRequest, type KodlandScopedPayload, type KodlandScopedResult } from "./kodland-scoped-sync";
 import { latestKodlandLessons } from "./kodland-sync-policy";
-import { kodlandStoragePolicy } from "./kodland-storage-policy";
-import { readKodlandBrowser, readKodlandBrowserRows, updateKodlandBrowser, type BrowserRow } from "./kodland-browser-cache";
+import { browserCollection, readKodlandBrowser, readKodlandBrowserRows, updateKodlandBrowser, type BrowserRow } from "./kodland-browser-cache";
 import { kodlandDocumentChanged } from "./kodland-write-diff";
-import { requestKodlandJson, readKodlandLocal, KodlandSyncReadTimeout } from "./kodland-sync-client";
+import { requestKodlandJson } from "./kodland-sync-client";
 import { observeOperation } from "./operation-log-client";
-import { KodlandAutoSyncBusyError, withKodlandSyncLock, withKodlandAutoSyncLock, withKodlandManualPriority } from "./kodland-sync-lock";
+import { KodlandAutoSyncBusyError } from "./kodland-sync-lock";
 import { validateTaskCard, validateTaskLists } from "@/lib/task-board";
 import { assertTaskBoardReadyForDataChange, clearTaskBoardLocalState, withTaskBoardDataChange } from "@/lib/task-board-store";
 import {
@@ -31,7 +30,6 @@ import {
   setDoc as firestoreSetDoc,
   updateDoc as firestoreUpdateDoc,
   writeBatch as firestoreWriteBatch,
-  where,
 } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
 import { reauthenticateWithFirebase } from "@/lib/firebase-auth";
@@ -57,10 +55,7 @@ import {
   type ManualOccurrence,
   type TutorPreferences,
 } from "@/lib/manual-operations";
-import {
-  KodlandSyncPersistenceError,
-  readKodlandSyncResponse,
-} from "@/lib/kodland-sync-response";
+import { readKodlandSyncResponse } from "@/lib/kodland-sync-response";
 import {
   effectiveHourlyRate,
   generateRecurringOccurrences,
@@ -692,16 +687,17 @@ async function cachedOwnRows(userId: string, name: string, ordered: boolean): Pr
   promise.then(() => { if (ownRowsCache.get(key) === next) next.expires = Date.now() + ownRowsTtlMs; }, () => { if (ownRowsCache.get(key) === next) ownRowsCache.delete(key); });
   return promise;
 }
-const rows = async (name: string, remote = false): Promise<Row[]> => {
+/** Kodland collections come from the browser copy; everything else is own data in Firestore. */
+const rows = async (name: string): Promise<Row[]> => {
   const uid = authUser().uid;
-  const cached = remote ? null : await readKodlandBrowserRows(uid, name);
+  const local = await readKodlandBrowserRows(uid, name);
   if (authUser().uid !== uid) throw new ApiError(401, "A conta conectada mudou.");
-  return cached ?? cachedOwnRows(uid, name, true);
+  return local ?? cachedOwnRows(uid, name, true);
 };
-const allRows = async (name: string, userId = authUser().uid, remote = true): Promise<Row[]> => {
-  const cached = remote ? null : await readKodlandBrowserRows(userId, name);
+const allRows = async (name: string, userId = authUser().uid): Promise<Row[]> => {
+  const local = await readKodlandBrowserRows(userId, name);
   if (authUser().uid !== userId) throw new ApiError(401, "A conta conectada mudou.");
-  return cached ?? cachedOwnRows(userId, name, false);
+  return local ?? cachedOwnRows(userId, name, false);
 };
 // Writes go through these wrappers so cached reads never outlive a change made in this tab.
 const setDoc: typeof firestoreSetDoc = async (...args: Parameters<typeof firestoreSetDoc>) => { try { return await firestoreSetDoc(...args); } finally { invalidateOwnRows(); } };
@@ -780,22 +776,6 @@ const commitWrites = async (writes: Array<(batch: FirebaseWriteBatch) => void>, 
   const results = await Promise.allSettled(Array.from({ length: concurrency }, () => commitNext()));
   const failed = results.find(result => result.status === "rejected");
   if (failed?.status === "rejected") throw failed.reason;
-};
-const firestoreFailure = (error: unknown) => {
-  const code = typeof error === "object" && error && "code" in error
-    ? String((error as { code?: unknown }).code ?? "unknown")
-    : "unknown";
-  if (code === "resource-exhausted") return { code, detail: "O Firebase informou limite de uso ou capacidade de gravação. Confira as cotas do Firestore no projeto antes de tentar novamente." };
-  if (code === "permission-denied") {
-    return { code, detail: "O NexusClass não teve permissão para salvar seus dados. Entre novamente e tente outra vez." };
-  }
-  if (code === "unavailable" || code === "deadline-exceeded") {
-    return { code, detail: "O banco de dados ficou temporariamente indisponível. Aguarde alguns instantes e tente novamente." };
-  }
-  if (code === "invalid-argument" || code === "failed-precondition") {
-    return { code, detail: "A resposta recebida contém dados incompatíveis. Tente novamente; se persistir, informe a referência ao suporte." };
-  }
-  return { code, detail: "Tente novamente ou informe a referência ao suporte." };
 };
 const isoToday = () => saoPauloLocalTimestamp().slice(0, 10);
 const now = () => new Date().toISOString();
@@ -1838,6 +1818,7 @@ function watchPayrollReads(uid: string) {
   if (!payrollReadSubscriptions.has(uid)) payrollReadSubscriptions.set(uid, subscribeSyncDataChanged(uid, event => { if (event.scope === "payroll" || event.domains.includes("payments") && event.scope === "manual") payrollReadCache.invalidate(uid); }));
 }
 const payrollData = (item: Record<string, unknown>) => Object.fromEntries(Object.entries(item).filter(([key]) => !["synced_at", "created_at", "updated_at"].includes(key)));
+const payrollConnection = (state: { collections: Record<string, BrowserRow[]> } | null | undefined) => (state?.collections.kodland_payroll_settings ?? []).find(item => String(item.id) === "connection");
 export const kodlandPayrollApi = {
   /** One authorized competence, shared by page-entry refresh and the D-5..D window. */
   syncForPaymentDate: async (username: string, password: string, paymentDate: string, context?: SyncExecutionContext): Promise<{ changed: boolean; period_id: string }> => {
@@ -1851,23 +1832,32 @@ export const kodlandPayrollApi = {
     const payload = await readKodlandSyncResponse<{ payroll_teacher_id: string; payroll_periods: PayrollPeriod[] }>(response, syncId); assertOwner();
     const period = payload.payroll_periods?.[0], teacher = payload.payroll_teacher_id;
     if (!teacher || !period || payload.payroll_periods.length !== 1 || period.teacher_id !== teacher || period.period_start !== periodStart || !period.complete) throw new ApiError(502, "A competência ainda não está completa na Kodland.");
-    const connectionRef = doc(ref("kodland_payroll_settings", uid), "connection"), indexRef = doc(ref("kodland_payroll_sync", uid), String(year));
-    const previous = (await getDoc(connectionRef)).data(); assertOwner();
+    const previous = payrollConnection(await readKodlandBrowser(uid)); assertOwner();
     if (previous?.teacher_id && previous.teacher_id !== teacher) throw new ApiError(409, "A folha pertence a outro professor.");
     await context?.assertLease(); assertOwner();
-    const changed = await runTransaction(getFirebaseDb(), async transaction => {
-      const documentId = `${teacher}-${period.id}`, periodRef = doc(ref("kodland_payroll_periods", uid), documentId);
-      const [index, connection, saved] = await Promise.all([transaction.get(indexRef), transaction.get(connectionRef), transaction.get(periodRef)]); assertOwner();
-      if (connection.data()?.teacher_id && connection.data()?.teacher_id !== teacher) throw new ApiError(409, "A folha pertence a outro professor.");
-      const ids = Array.isArray(index.data()?.period_ids) ? index.data()!.period_ids as string[] : [];
-      if (index.data()?.teacher_id && index.data()?.teacher_id !== teacher) throw new ApiError(409, "O índice da folha pertence a outro professor.");
-      const payload = firestorePayload({ ...period, external_id: period.id, id: documentId, created_at: saved.data()?.created_at ?? now() });
-      const dataChanged = !saved.exists() || kodlandDocumentChanged(payrollData(saved.data() ?? {}), payrollData(payload));
-      if (dataChanged) transaction.set(periodRef, payload);
-      if (!ids.includes(documentId)) transaction.set(indexRef, { teacher_id: teacher, period_ids: [...ids, documentId], created_at: index.data()?.created_at ?? now() });
-      transaction.set(connectionRef, { teacher_id: teacher, mode: "official", last_sync: now(), created_at: String(previous?.created_at ?? now()) });
-      return dataChanged || !ids.includes(documentId) || connection.data()?.mode !== "official";
-    });
+    let changed = false;
+    await updateKodlandBrowser(uid, state => {
+      assertOwner();
+      const documentId = `${teacher}-${period.id}`;
+      const periods = state.collections.kodland_payroll_periods ?? [], syncs = state.collections.kodland_payroll_sync ?? [];
+      const connection = payrollConnection(state);
+      if (connection?.teacher_id && connection.teacher_id !== teacher) throw new ApiError(409, "A folha pertence a outro professor.");
+      const index = syncs.find(item => String(item.id) === String(year));
+      const ids = Array.isArray(index?.period_ids) ? index!.period_ids as string[] : [];
+      if (index?.teacher_id && index.teacher_id !== teacher) throw new ApiError(409, "O índice da folha pertence a outro professor.");
+      const savedIndex = periods.findIndex(item => String(item.id) === documentId);
+      const saved = savedIndex >= 0 ? periods[savedIndex] : undefined;
+      const payload = firestorePayload({ ...period, external_id: period.id, id: documentId, created_at: saved?.created_at ?? now() }) as unknown as BrowserRow;
+      const dataChanged = !saved || kodlandDocumentChanged(payrollData(saved), payrollData(payload));
+      if (dataChanged) { if (savedIndex >= 0) periods[savedIndex] = payload; else periods.push(payload); }
+      if (!ids.includes(documentId)) {
+        const next = { id: String(year), teacher_id: teacher, period_ids: [...ids, documentId], created_at: index?.created_at ?? now() };
+        if (index) Object.assign(index, next); else syncs.push(next);
+      }
+      state.collections.kodland_payroll_periods = periods; state.collections.kodland_payroll_sync = syncs;
+      state.collections.kodland_payroll_settings = [{ id: "connection", teacher_id: teacher, mode: "official", last_sync: now(), created_at: String(previous?.created_at ?? now()) }];
+      changed = dataChanged || !ids.includes(documentId) || connection?.mode !== "official";
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
     assertOwner();
     if (changed) payrollReadCache.invalidate(uid);
     if (!context && changed) publishSyncDataChanged({ uid, scope: "payroll", domains: ["payments"], resourceId: periodStart, revision: now(), completedAt: Date.now() });
@@ -1877,10 +1867,10 @@ export const kodlandPayrollApi = {
     const uid = authUser().uid; watchPayrollReads(uid);
     if (force) payrollReadCache.invalidate(uid);
     return payrollReadCache.read(uid, 5 * 60000, async () => {
-    const [periods, syncs, connection] = await Promise.all([
-      rows("kodland_payroll_periods"), rows("kodland_payroll_sync"), getDoc(doc(ref("kodland_payroll_settings"), "connection")),
+    const [periods, syncs, settings] = await Promise.all([
+      rows("kodland_payroll_periods"), rows("kodland_payroll_sync"), rows("kodland_payroll_settings"),
     ]);
-    const config = connection.data();
+    const config = settings.find(item => String(item.id) === "connection");
     const teacherId = String(config?.teacher_id ?? "");
     const permittedIds = new Set(syncs.filter(s => s.teacher_id === teacherId).flatMap(s => Array.isArray(s.period_ids) ? s.period_ids.map(String) : []));
     return {
@@ -1905,7 +1895,7 @@ export const kodlandPayrollApi = {
       return result;
     };
     const year = Number(isoToday().slice(0, 4));
-    const previous = (await getDoc(doc(ref("kodland_payroll_settings", ownerId), "connection"))).data();
+    const previous = payrollConnection(await readKodlandBrowser(ownerId));
     const staged: Array<{ year: number; teacher: string; periods: PayrollPeriod[] }> = [];
     let teacher = "";
     for (const selectedYear of [year - 1, year]) {
@@ -1926,29 +1916,37 @@ export const kodlandPayrollApi = {
       staged.push({ year: selectedYear, teacher, periods });
     }
     assertOwner();
-    const batch = writeBatch(getFirebaseDb());
     const synced = now();
-    for (const snapshot of staged) {
-      const ids: string[] = [];
-      for (const period of snapshot.periods) {
-        const documentId = `${teacher}-${period.id}`;
-        ids.push(documentId);
-        // All validated periods and their entries are committed atomically.
-        batch.set(doc(ref("kodland_payroll_periods", ownerId), documentId), firestorePayload({ ...period, external_id: period.id, id: documentId, created_at: synced }));
-      }
-      batch.set(doc(ref("kodland_payroll_sync", ownerId), String(snapshot.year)), { teacher_id: teacher, period_ids: ids, created_at: synced });
-    }
-    batch.set(doc(ref("kodland_payroll_settings", ownerId), "connection"), { teacher_id: teacher, mode: "official", last_sync: synced, created_at: String(previous?.created_at ?? synced) });
     await execution.assertLease(); assertOwner();
-    await batch.commit();
+    // All validated periods and their entries are committed in one local transaction.
+    await updateKodlandBrowser(ownerId, state => {
+      assertOwner();
+      const periods = state.collections.kodland_payroll_periods ?? [], syncs = state.collections.kodland_payroll_sync ?? [];
+      for (const snapshot of staged) {
+        const ids: string[] = [];
+        for (const period of snapshot.periods) {
+          const documentId = `${teacher}-${period.id}`;
+          ids.push(documentId);
+          const payload = firestorePayload({ ...period, external_id: period.id, id: documentId, created_at: synced }) as unknown as BrowserRow;
+          const index = periods.findIndex(item => String(item.id) === documentId);
+          if (index >= 0) periods[index] = payload; else periods.push(payload);
+        }
+        const entry = { id: String(snapshot.year), teacher_id: teacher, period_ids: ids, created_at: synced };
+        const index = syncs.findIndex(item => String(item.id) === String(snapshot.year));
+        if (index >= 0) syncs[index] = entry; else syncs.push(entry);
+      }
+      state.collections.kodland_payroll_periods = periods; state.collections.kodland_payroll_sync = syncs;
+      state.collections.kodland_payroll_settings = [{ id: "connection", teacher_id: teacher, mode: "official", last_sync: synced, created_at: String(previous?.created_at ?? synced) }];
+    }, () => getFirebaseAuth().currentUser?.uid === ownerId);
     assertOwner();
+    payrollReadCache.invalidate(ownerId);
     publishFinancialChange(ownerId, "payroll");
     return kodlandPayrollApi.get(true);
   },
 };
 
 export const dashboardApi = {
-  get: async (options: { useLocalKodland?: boolean } = {}) => {
+  get: async () => {
     const operationUid = authUser().uid;
     const [legacyClasses, manualClasses, settings, kodlandSettings, manualOccurrences,
       lessons, payments, groups, kodlandLessons, extras, overrides, holidays, payrollState] = await forAccount(operationUid, () => Promise.all([
@@ -1956,8 +1954,8 @@ export const dashboardApi = {
       getDoc(doc(ref("teaching_settings", operationUid), "finance")),
       rows("kodland_class_settings"),
       rows("manual_occurrences"),
-      rows("lessons"), rows("payments"), rows("kodland_groups", !options.useLocalKodland),
-      rows("kodland_lessons", !options.useLocalKodland), rows("kodland_extra_lessons", !options.useLocalKodland),
+      rows("lessons"), rows("payments"), rows("kodland_groups"),
+      rows("kodland_lessons"), rows("kodland_extra_lessons"),
       rows("kodland_financial_overrides"), rows("holidays"),
       kodlandPayrollApi.get(),
     ]));
@@ -2805,10 +2803,11 @@ export const paymentsApi = {
       return;
     }
     if (sourceLessonId) {
-      await forAccount(operationUid, () => updateDoc(doc(ref("kodland_lessons", operationUid), sourceLessonId), {
-        financial_status: status,
-        updated_at: now(),
-      }));
+      await updateKodlandBrowser(operationUid, state => {
+        const lesson = (state.collections.kodland_lessons ?? []).find(item => String(item.id) === sourceLessonId);
+        if (!lesson) throw new ApiError(404, "A aula não foi encontrada na cópia local.");
+        Object.assign(lesson, { financial_status: status, updated_at: now() });
+      }, () => getFirebaseAuth().currentUser?.uid === operationUid);
       publishFinancialChange(ownerId, paymentDate);
       return;
     }
@@ -2942,26 +2941,13 @@ function ensureStudentPrivacyCleanup(uid: string): Promise<void> {
 }
 async function runStudentPrivacyCleanup(uid: string) {
   const local = await readKodlandBrowser(uid);
-  if (local?.active) {
-    const current = local.collections.kodland_students ?? [];
-    const sanitized = current.map((item) => sanitizeKodlandStudentRecord(item) as BrowserRow);
-    if (current.some((item, index) => !sameRecord(item, sanitized[index]))) {
-      await updateKodlandBrowser(uid, (state) => {
-        state.collections.kodland_students = (state.collections.kodland_students ?? []).map((item) => sanitizeKodlandStudentRecord(item) as BrowserRow);
-      }, () => getFirebaseAuth().currentUser?.uid === uid);
-    }
-    studentPrivacyCleanup.add(uid);
-    return;
+  const current = local?.collections.kodland_students ?? [];
+  const sanitized = current.map((item) => sanitizeKodlandStudentRecord(item) as BrowserRow);
+  if (current.some((item, index) => !sameRecord(item, sanitized[index]))) {
+    await updateKodlandBrowser(uid, (state) => {
+      state.collections.kodland_students = (state.collections.kodland_students ?? []).map((item) => sanitizeKodlandStudentRecord(item) as BrowserRow);
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
   }
-  const snapshot = await forAccount(uid, () => getDocs(ref("kodland_students", uid)));
-  const writes = snapshot.docs.flatMap((item) => {
-    const raw = { ...(item.data() as Row), id: item.id };
-    const safe = sanitizeKodlandStudentRecord(raw) as Row;
-    return sameRecord(raw, safe)
-      ? []
-      : [(batch: FirebaseWriteBatch) => batch.set(doc(ref("kodland_students", uid), item.id), firestorePayload(safe))];
-  });
-  if (writes.length) await forAccount(uid, () => commitWrites(writes));
   studentPrivacyCleanup.add(uid);
 }
 
@@ -3028,21 +3014,22 @@ export const kodlandApi = {
     assertOwner();
     const syncId = crypto.randomUUID();
     const browser = await forAccount(uid, () => readKodlandBrowser(uid));
-    const browserOccurrence = browser?.active && Boolean(input.occurrence) && ["attendance", "extra_final_check", "recordings", "call_link"].includes(input.scope);
-    const browserDiscovery = browser?.active && input.scope === "extras_discovery";
+    const browserOccurrence = Boolean(input.occurrence) && ["attendance", "extra_final_check", "recordings", "call_link"].includes(input.scope);
+    const browserDiscovery = input.scope === "extras_discovery";
     const browserCall = browserOccurrence && input.scope === "call_link";
+    if (!browserOccurrence && !browserDiscovery) throw new ApiError(400, "Atividades e pontuação são atualizadas pela sincronização da turma.");
     if (browserOccurrence) {
       const requested = input.occurrence!;
       const collectionName = requested.kind === "lesson" ? "kodland_lessons" : "kodland_extra_lessons";
-      const row = browser!.collections[collectionName]?.find(item => item.id === requested.id);
+      const row = browser?.collections[collectionName]?.find(item => item.id === requested.id);
       const sourceLessonId = requested.kind === "lesson" ? String(row?.source_lesson_id || requested.id) : requested.id;
       if (!row || String(row.external_class_id) !== requested.group_id || sourceLessonId !== requested.source_lesson_id || String(row.lesson_date).slice(0, 10) !== requested.lesson_date || String(row.start_time).slice(0, 5) !== requested.start_time || String(row.end_time).slice(0, 5) !== requested.end_time) throw new ApiError(409, "O horário da aula mudou. Atualize a agenda.");
     }
-    const payload = await requestKodlandJson<KodlandScopedPayload>({ username, password, mode: "scoped", scoped_request: input, ...(browserOccurrence || browserDiscovery ? { browser_occurrence: true } : {}) }, () => owner.getIdToken(), syncId, 60_000, context?.signal);
+    const payload = await requestKodlandJson<KodlandScopedPayload>({ username, password, mode: "scoped", scoped_request: input, browser_occurrence: true }, () => owner.getIdToken(), syncId, 60_000, context?.signal);
     assertOwner();
     if (!payload.scoped || payload.scoped.scope !== input.scope || typeof payload.scoped.complete !== "boolean") throw new ApiError(502, "Resposta da atualização incompleta.");
     const result = { ...payload.scoped, updated: 0 };
-    const createdAt = now(), writes: Array<(batch: FirebaseWriteBatch) => void> = [];
+    const createdAt = now();
     if (browserDiscovery) {
       if (!Array.isArray(payload.extra_lessons)) throw new ApiError(502, "Resposta das aulas extras incompleta.");
       let inserted = 0;
@@ -3123,145 +3110,33 @@ export const kodlandApi = {
       publishSyncDataChanged({ uid, scope: input.scope, domains, resourceId: item.id, revision: createdAt, completedAt: Date.now() });
       return { ...result, domains };
     }
-    const reference = (name: string, id: string) => doc(ref(name, uid), id);
-    const domains: SyncDataDomain[] = [];
-    if (input.scope === "activities" || input.scope === "ranking") {
-      if (!Array.isArray(payload.reviews) || !Array.isArray(payload.task_progress) || !Array.isArray(payload.ranking) || !Array.isArray(payload.review_group_ids) || typeof result.ranking_complete !== "boolean") throw new ApiError(502, "Resposta das atividades incompleta.");
-      const groups = new Set(payload.review_group_ids);
-      const [previousReviews, previousProgress, students] = await Promise.all([input.scope === "activities" ? rows("kodland_reviews") : Promise.resolve([]), input.scope === "activities" ? rows("kodland_task_progress") : Promise.resolve([]), rows("kodland_students")]);
-      assertOwner();
-      const knownStudents = new Map(students.map(item => [String(item.id), item]));
-      const incomingReviews = new Set<string>(), incomingProgress = new Set<string>();
-      const reviewById = new Map(previousReviews.map(item => [String(item.id), item]));
-      const progressById = new Map(previousProgress.map(item => [String(item.id), item]));
-      for (const item of input.scope === "activities" ? payload.reviews : []) {
-        if (!item.id || item.id.includes("/") || !groups.has(item.external_class_id)) throw new ApiError(502, "Atividade fora do escopo solicitado.");
-        incomingReviews.add(item.id);
-        const payload = firestorePayload({ ...item, created_at: reviewById.get(item.id)?.created_at ?? createdAt });
-        if (kodlandDocumentChanged(reviewById.get(item.id), payload)) writes.push(batch => batch.set(reference("kodland_reviews", item.id), payload));
-      }
-      for (const item of input.scope === "activities" ? payload.task_progress.map(validateKodlandTaskProgress) : []) {
-        if (!groups.has(item.external_class_id)) throw new ApiError(502, "Progresso fora do escopo solicitado.");
-        incomingProgress.add(item.id); if (kodlandDocumentChanged(progressById.get(item.id), item)) writes.push(batch => batch.set(reference("kodland_task_progress", item.id), item));
-      }
-      for (const item of previousReviews) if (groups.has(String(item.external_class_id)) && !incomingReviews.has(String(item.id))) writes.push(batch => batch.delete(reference("kodland_reviews", String(item.id))));
-      for (const item of previousProgress) if (groups.has(String(item.external_class_id)) && !incomingProgress.has(String(item.id))) writes.push(batch => batch.delete(reference("kodland_task_progress", String(item.id))));
-      for (const item of payload.ranking) {
-        const previous = knownStudents.get(item.id);
-        if (previous && previous.progress_summary !== item.progress_summary && groups.has(item.external_class_id) && previous.external_class_id === item.external_class_id && /^\d+(?:[.,]\d+)?\/\d+(?:[.,]\d+)?$/.test(item.progress_summary)) writes.push(batch => batch.update(reference("kodland_students", item.id), { progress_summary: item.progress_summary }));
-      }
-      domains.push(...(input.scope === "activities" ? ["activities", "ranking"] as const : ["ranking"] as const));
-    } else if (input.scope === "extras_discovery") {
-      if (!Array.isArray(payload.extra_lessons)) throw new ApiError(502, "Resposta das aulas extras incompleta.");
-      const students = await rows("kodland_students"); assertOwner();
-      for (const item of payload.extra_lessons) {
-        if (!item.id || item.id.includes("/") || !item.id.startsWith("kodland-extra-")) throw new ApiError(502, "Identificador da aula extra inválido.");
-        const student = students.find(student => String(student.external_id) === item.external_student_id);
-        const target = reference("kodland_extra_lessons", item.id);
-        await beforePersist();
-        const inserted = await runTransaction(getFirebaseDb(), async transaction => {
-          const current = await transaction.get(target); assertOwner();
-          if (current.exists()) return false;
-          transaction.set(target, firestorePayload({ ...item, external_class_id: item.external_class_id || String(student?.external_class_id ?? ""), external_class_name: item.external_class_name === "Aula extra" ? String(student?.external_class_name ?? item.external_class_name) : item.external_class_name, student_name: student?.name || item.student_name, manual_status: item.completed ? "DONE" : "PENDING", created_at: createdAt })); return true;
-        });
-        if (inserted) result.updated++;
-      }
-      domains.push("agenda", "payments");
-    } else {
-      const item = input.occurrence;
-      if (!item || payload.scoped.occurrence_key !== scopedOccurrenceKey(item, input.time_zone)) throw new ApiError(409, "O horário da aula mudou. Atualize a agenda.");
-      const collectionName = item.kind === "lesson" ? "kodland_lessons" : "kodland_extra_lessons";
-      const target = reference(collectionName, item.id);
-      if (input.scope === "attendance" && !Array.isArray(payload.attendance)) throw new ApiError(502, "Resposta de presença incompleta.");
-      if (input.scope === "extra_final_check" && (item.kind !== "extra" || typeof result.final_completed !== "boolean" || !result.complete)) throw new ApiError(502, "O relatório ainda não confirmou a aula extra.");
-      if (input.scope === "call_link" && result.call_url && !validClassroomUrl(result.call_url)) throw new ApiError(502, "Link da chamada inválido.");
-      await beforePersist();
-      result.updated += await runTransaction(getFirebaseDb(), async transaction => {
-        const current = (await transaction.get(target)).data(); assertOwner();
-        if (!current || String(current.lesson_date).slice(0, 10) !== item.lesson_date || String(current.start_time).slice(0, 5) !== item.start_time || String(current.end_time).slice(0, 5) !== item.end_time || String(current.external_class_id) !== item.group_id || (item.kind === "lesson" && String(current.source_lesson_id || item.id) !== item.source_lesson_id)) throw new ApiError(409, "A aula mudou durante a atualização.");
-        // Retried transaction reads the latest manual state and occurrence before applying patches.
-        await context?.assertLease(); assertOwner();
-        if (input.scope === "attendance") {
-          for (const row of payload.attendance!) {
-            if (!row.id || row.id.includes("/") || row.external_class_id !== item.group_id || row.lesson_id !== item.source_lesson_id) throw new ApiError(502, "Presença fora da aula solicitada.");
-            transaction.set(reference("kodland_attendance", row.id), firestorePayload({ ...row, created_at: createdAt }), { merge: true });
-          }
-          return payload.attendance!.length;
-        }
-        if (input.scope === "extra_final_check") {
-          transaction.update(target, { final_checked_at: createdAt, ...(current.manual_status === "DONE" || current.manual_status === "ACCOUNTED" ? {} : { completed: result.final_completed, ...(result.final_completed ? { manual_status: "DONE" } : {}) }) });
-          return 1;
-        }
-        if (input.scope === "recordings" && result.recording_url && /^https?:\/\//i.test(result.recording_url)) {
-          if (!current.recording_url) { transaction.update(target, { recording_url: result.recording_url }); return 1; }
-        }
-        if (input.scope === "call_link" && result.call_url) {
-          transaction.update(target, { call_url: result.call_url, call_occurrence_key: scopedOccurrenceKey(item, input.time_zone), call_checked_at: createdAt, call_expires_at: new Date(occurrenceTimes(scopedOccurrence(item), input.time_zone)!.end).toISOString() }); return 1;
-        }
-        return 0;
-      });
-      if (input.scope === "attendance") domains.push("attendance");
-      else if (input.scope === "extra_final_check") domains.push("agenda", "payments");
-      else if (input.scope === "recordings") domains.push("recordings", "agenda");
-      else if (input.scope === "call_link") domains.push("call_link", "agenda");
-    }
-    if (writes.length) { await beforePersist(); await commitWrites(writes, beforePersist); result.updated += writes.length; }
-    assertOwner();
-    if (!context) {
-      if (domains.includes("activities") || domains.includes("attendance")) notifyStudentNotificationsChanged("source", domains);
-      publishSyncDataChanged({ uid, scope: input.scope, domains, resourceId: input.occurrence?.id ?? input.group_ids?.join(",") ?? "week", revision: createdAt, completedAt: Date.now() });
-    }
-    return { ...result, domains };
+    throw new ApiError(400, "Escopo não suportado.");
     };
-    const browser = await forAccount(uid, () => readKodlandBrowser(uid));
-    return browser?.active ? withKodlandBrowserLock(uid, options.automatic === true, execute) : (options.automatic ? withKodlandAutoSyncLock : withKodlandSyncLock)(uid, execute);
+    return withKodlandBrowserLock(uid, options.automatic === true, execute);
   },
   browserState: async () => readKodlandBrowser(authUser().uid),
   automaticState: async (): Promise<Record<string, { attempts: number; at: string; complete: boolean }>> => {
     const local = await readKodlandBrowser(authUser().uid);
-    if (local?.active) return local.automatic;
-    const snapshot = await getDoc(doc(ref("sync_status"), "automatic"));
-    return (snapshot.data()?.tasks ?? {}) as Record<string, { attempts: number; at: string; complete: boolean }>;
+    return local?.automatic ?? {};
   },
   saveAutomaticTask: async (id: string, value: { attempts: number; at: string; complete: boolean }) => {
     const uid = authUser().uid;
-    if ((await readKodlandBrowser(uid))?.active) {
-      await updateKodlandBrowser(uid, state => { state.automatic[id] = value; }, () => getFirebaseAuth().currentUser?.uid === uid);
-      return;
-    }
-    const target = doc(ref("sync_status", uid), "automatic");
-    let active = true;
-    try { await readKodlandLocal(() => runTransaction(getFirebaseDb(), async transaction => {
-      const snapshot = await transaction.get(target);
-      if (!active || getFirebaseAuth().currentUser?.uid !== uid) throw new ApiError(401, "A conta mudou durante a sincronização.");
-      const tasks = snapshot.data()?.tasks ?? {};
-      const retained = Object.entries(tasks).filter(([, item]) => Date.parse(String((item as { at?: string })?.at ?? "")) > Date.now() - 7 * 86400000).slice(-400);
-      transaction.set(target, { tasks: { ...Object.fromEntries(retained), [id]: value } });
-    }), crypto.randomUUID(), "Controle da atualização automática"); } finally { active = false; }
+    await updateKodlandBrowser(uid, state => {
+      const retained = Object.entries(state.automatic).filter(([, item]) => Date.parse(String(item?.at ?? "")) > Date.now() - 7 * 86400000).slice(-400);
+      state.automatic = { ...Object.fromEntries(retained), [id]: value };
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
   },
   attendanceForGroup: async (groupId: string): Promise<KodlandAttendance[]> => {
     const local = await readKodlandBrowserRows(authUser().uid, "kodland_attendance");
-    return local ? local.filter(item => item.external_class_id === groupId) as KodlandAttendance[] : (await getDocs(query(ref("kodland_attendance"), where("external_class_id", "==", groupId)))).docs.map(item => ({ ...item.data(), id: item.id }) as KodlandAttendance);
+    return (local ?? []).filter(item => item.external_class_id === groupId) as KodlandAttendance[];
   },
   followupState: async (): Promise<{ updatedAt: Record<string, string>; blockedGroups: string[] }> => {
     const local = await readKodlandBrowser(authUser().uid);
-    if (local?.active) return { updatedAt: local.groupCompletedAt, blockedGroups: [] };
-    const status = await getDoc(doc(ref("sync_status"), "corrections"));
-    const data = status.data();
-    const values = data?.group_completed_at;
-    const updatedAt = values && typeof values === "object" ? Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === "string" && Number.isFinite(Date.parse(entry[1])))) : {};
-    const states = data?.group_status && typeof data.group_status === "object" ? Object.entries(data.group_status) : [];
-    const blockedGroups = states.filter(([, value]) => value === "failed" || value === "running").map(([id]) => id);
-    return { updatedAt, blockedGroups: data?.status === "failed" && !states.length ? Object.keys(updatedAt) : blockedGroups };
+    return { updatedAt: local?.groupCompletedAt ?? {}, blockedGroups: [] };
   },
   scheduleLastUpdatedAt: async (): Promise<string | null> => {
     const local = await readKodlandBrowser(authUser().uid);
-    if (local?.active) return local.coreAt || null;
-    const status = await getDoc(doc(ref("sync_status"), "schedule"));
-    const completedAt = status.data()?.completed_at;
-    return typeof completedAt === "string" && !Number.isNaN(Date.parse(completedAt))
-      ? completedAt
-      : null;
+    return local?.coreAt || null;
   },
   groups: async () => ({
     items: (await rows("kodland_groups")) as unknown as KodlandGroup[],
@@ -3278,20 +3153,12 @@ export const kodlandApi = {
   reviews: async () => ({
     items: (await rows("kodland_reviews")) as unknown as KodlandReview[],
   }),
-  taskProgress: async () => ({ items: (await allRows("kodland_task_progress", authUser().uid, false)).map(validateKodlandTaskProgress) }),
+  taskProgress: async () => ({ items: (await allRows("kodland_task_progress", authUser().uid)).map(validateKodlandTaskProgress) }),
   notificationSyncStatus: async () => {
     const local = await readKodlandBrowser(authUser().uid);
-    if (local?.active) {
-      const ready = (local.collections.kodland_groups ?? []).filter(group => !group.archived).every(group => Boolean(local.groupCompletedAt[String(group.external_id)] && local.attendanceCompletedAt?.[String(group.external_id)]));
-      return { status: ready ? "complete" : "running", completed_at: local.updatedAt, sync_id: local.updatedAt, followup_status: ready ? "complete" : "running", followup_sync_id: local.updatedAt };
-    }
-    const [snapshot, followup] = await Promise.all([getDoc(doc(ref("sync_status"), "kodland")), getDoc(doc(ref("sync_status"), "corrections"))]);
-    if (!snapshot.exists()) return null;
-    const main = snapshot.data() as { status?: string; mode?: string; sync_id?: string; completed_at?: string };
-    const detail = followup.data();
-    const groupStates = detail?.group_status && typeof detail.group_status === "object" ? Object.values(detail.group_status) : [];
-    const followupStatus = groupStates.includes("failed") ? "failed" : groupStates.includes("running") ? "running" : typeof detail?.status === "string" ? detail.status : undefined;
-    return { ...main, main_status: main.status, group_status: detail?.group_status as Record<string, string> | undefined, followup_status: followupStatus ?? null, followup_sync_id: detail?.sync_id ?? null, status: main.status !== "complete" ? main.status : followupStatus === "running" || followupStatus === "failed" ? followupStatus : main.status };
+    if (!local?.active) return null;
+    const ready = (local.collections.kodland_groups ?? []).filter(group => !group.archived).every(group => Boolean(local.groupCompletedAt[String(group.external_id)] && local.attendanceCompletedAt?.[String(group.external_id)]));
+    return { status: ready ? "complete" : "running", completed_at: local.updatedAt, sync_id: local.updatedAt, followup_status: ready ? "complete" : "running", followup_sync_id: local.updatedAt };
   },
   attendance: async () => ({
     items: (await rows("kodland_attendance")) as unknown as KodlandAttendance[],
@@ -3310,32 +3177,27 @@ export const kodlandApi = {
     )) as unknown as KodlandAvailability[],
   }),
   updateLessonFinancialStatus: async (id: string, status: string) => {
-    const operationUid = authUser().uid;
-    const ownerId = authUser().uid;
-    await forAccount(operationUid, () => updateDoc(doc(ref("kodland_lessons", operationUid), id), {
-      financial_status: status,
-      updated_at: now(),
-    }));
-    publishFinancialChange(ownerId, id);
+    const uid = authUser().uid;
+    await updateKodlandBrowser(uid, state => {
+      const lesson = (state.collections.kodland_lessons ?? []).find(item => String(item.id) === id);
+      if (!lesson) throw new Error("A aula não foi encontrada na cópia local.");
+      Object.assign(lesson, { financial_status: status, updated_at: now() });
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
+    publishFinancialChange(uid, id);
   },
   updateExtraStatus: async (
     id: string,
     manualStatus: KodlandExtraManualStatus,
   ) => {
-    const operationUid = authUser().uid;
-    const ownerId = authUser().uid;
-    const current = (await forAccount(operationUid, () => rows("kodland_extra_lessons"))).find(
-      (item) => String(item.id) === id,
-    );
-    if (!current) throw new Error("A aula extra não foi encontrada.");
-    const updated = {
-      ...current,
-      manual_status: manualStatus,
-      completed: manualStatus === "DONE",
-      updated_at: now(),
-    };
-    await forAccount(operationUid, () => updateDoc(doc(ref("kodland_extra_lessons", operationUid), id), updated));
-    publishFinancialChange(ownerId, id);
+    const uid = authUser().uid;
+    let updated: Row | undefined;
+    await updateKodlandBrowser(uid, state => {
+      const current = (state.collections.kodland_extra_lessons ?? []).find(item => String(item.id) === id);
+      if (!current) throw new Error("A aula extra não foi encontrada.");
+      Object.assign(current, { manual_status: manualStatus, completed: manualStatus === "DONE", updated_at: now() });
+      updated = { ...current };
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
+    publishFinancialChange(uid, id);
     return updated as unknown as KodlandExtraLesson;
   },
   sync: async (
@@ -3350,389 +3212,13 @@ export const kodlandApi = {
     const beforePersist = async () => { assertOwner(); await execution?.assertLease(); assertOwner(); };
     const firebaseUserId = firebaseUser.uid;
     const syncId = crypto.randomUUID();
-    const storage = options.storage ?? await kodlandStoragePolicy();
-    if (storage === "browser") {
-      const run = () => {
-        if (getFirebaseAuth().currentUser?.uid !== firebaseUserId) throw new ApiError(401, "A conta conectada mudou.");
-        return observeOperation<KodlandSyncResult>("kodland_sync", () => syncKodlandBrowser(username, password, mode, options), { scope: mode, trigger: options.automatic ? "automatic" : "manual", reference: syncId });
-      };
-      if (typeof navigator !== "undefined" && navigator.locks) return navigator.locks.request(`nexusclass:kodland-browser:${firebaseUserId}`, { ifAvailable: options.automatic === true }, async lock => {
-        if (!lock) throw new KodlandAutoSyncBusyError("Outra atualização local está em andamento.");
-        return run();
-      });
-      return run();
-    }
-    const acquire = (options.automatic ?? options.refreshSchedule === false) ? withKodlandAutoSyncLock : withKodlandSyncLock;
-    return acquire(firebaseUserId, () => observeOperation<KodlandSyncResult>("kodland_sync", async () => {
-    if (getFirebaseAuth().currentUser?.uid !== firebaseUserId) throw new ApiError(401, "Sua conta foi alterada. Entre novamente.");
-    options.assertActive?.();
-    const syncCollection = (name: string) => ref(name, firebaseUserId);
-    const progress = (message: string) => { options.assertActive?.(); options.onProgress?.(message, syncId); };
-    let unchanged = 0;
-    const changed = (previous: Row | undefined, incoming: object) => {
-      const different = kodlandDocumentChanged(previous, firestorePayload(incoming) as Row);
-      if (!different) unchanged++;
-      return different;
+    // Kodland data lives in the browser copy only; Firestore keeps own data, the catalog and backups.
+    void beforePersist; void assertOwner;
+    const run = () => {
+      if (getFirebaseAuth().currentUser?.uid !== firebaseUserId) throw new ApiError(401, "A conta conectada mudou.");
+      return observeOperation<KodlandSyncResult>("kodland_sync", () => syncKodlandBrowser(username, password, mode, options), { scope: mode, trigger: options.automatic ? "automatic" : "manual", reference: syncId });
     };
-    const writeProgress = {
-      batchSize: 100, concurrency: 1,
-      onProgress: (confirmed: number, total: number) => progress(total
-        ? `Firebase: ${confirmed}/${total} alterações confirmadas; ${unchanged} registros sem mudanças.`
-        : `Dados já atualizados; ${unchanged} registros sem mudanças. Confirmando sincronização…`),
-    };
-    const readLocal = (name: string) => readKodlandLocal(() => allRows(name, firebaseUserId, true), syncId, `Leitura de ${name}`);
-    progress("Lendo extras salvos no Firebase…");
-    const syncStatusRef = doc(syncCollection("sync_status"), "kodland");
-    const pendingExtraStudentIds = mode === "corrections" || mode === "profiles" || mode === "classroom" ? [] : [
-      ...new Set(
-        (await readLocal("kodland_extra_lessons"))
-          .filter(
-            (lesson) =>
-              lesson.completed !== true &&
-              lesson.manual_status !== "DONE" &&
-              lesson.manual_status !== "ACCOUNTED",
-          )
-          .map((lesson) => String(lesson.external_student_id ?? ""))
-          .filter(Boolean),
-      ),
-    ];
-    assertOwner();
-    options.assertActive?.();
-    progress("Consultando a Kodland…");
-    const snapshot = await requestKodlandJson<KodlandSnapshot>({ username, password, mode, activity_windows: options.activityWindows, profile_student_ids: options.profileStudentIds, pending_extra_student_ids: pendingExtraStudentIds, correction_group_ids: options.correctionGroupIds, refresh_schedule: options.refreshSchedule, followup_scope: options.followupScope }, () => firebaseUser.getIdToken(), syncId);
-    options.assertActive?.();
-    if (getFirebaseAuth().currentUser?.uid !== firebaseUserId) {
-      throw new ApiError(401, "A conta conectada mudou. Inicie a sincronização novamente.");
-    }
-    const followupGroups = [...new Set([...(snapshot.review_group_ids ?? []), ...(snapshot.attendance_group_ids ?? []), ...snapshot.groups.filter(group => group.archived).map(group => group.external_id)])];
-    let persistencePhase: "leitura" | "gravação" = "leitura";
-    try {
-    progress("Registrando início da gravação no Firebase…");
-    const createdAt = now();
-    await beforePersist();
-    if (mode === "corrections") await setDoc(doc(syncCollection("sync_status"), "corrections"), { status: "running", sync_id: syncId, group_status: Object.fromEntries(followupGroups.map(id => [id, "running"])) }, { merge: true });
-    await setDoc(syncStatusRef, {
-      status: "running",
-      sync_id: syncId,
-      mode,
-      started_at: createdAt,
-    });
-    let sourceChanged = true;
-    let rosterChanged = false;
-    const finish = async <T,>(result: T) => {
-      options.assertActive?.();
-      progress("Confirmando conclusão no Firebase…");
-      const completedAt = now();
-      await beforePersist();
-      await setDoc(syncStatusRef, {
-        status: "complete",
-        sync_id: syncId,
-        mode,
-        completed_at: completedAt,
-      });
-      if (mode === "schedule" || mode === "essential") {
-        await beforePersist();
-        await setDoc(doc(syncCollection("sync_status"), "schedule"), {
-          completed_at: completedAt,
-        });
-      }
-      if (mode === "corrections") {
-        const ids = followupGroups;
-        await setDoc(doc(syncCollection("sync_status"), "corrections"), { status: "complete", sync_id: syncId, group_status: Object.fromEntries(ids.map(id => [id, "complete"])), ...(options.followupScope === "attendance" ? {} : { group_completed_at: Object.fromEntries(ids.map(id => [id, completedAt])) }) }, { merge: true });
-      }
-      if ((await readKodlandBrowser(firebaseUserId))?.active) await persistKodlandBrowserSnapshot(firebaseUserId, snapshot, mode, options);
-      if (mode === "corrections" && options.followupScope !== "attendance") for (const id of snapshot.review_group_ids ?? []) if (!options.activityWindows?.[id]) markRefreshed(firebaseUserId, `activity-history:${id}`);
-      const changedDomains = kodlandSyncDomains(mode, options.followupScope, options.refreshSchedule !== false);
-      if (rosterChanged && !changedDomains.includes("agenda")) changedDomains.push("agenda");
-      if (sourceChanged) {
-        notifyStudentNotificationsChanged("source", changedDomains);
-        publishSyncDataChanged({ uid: firebaseUserId, scope: mode === "corrections" ? "activities" : "extras_discovery", domains: changedDomains, resourceId: mode, revision: completedAt, completedAt: Date.now() });
-        if (typeof window !== "undefined") {
-          try { window.localStorage.setItem(`nexusclass:kodland-change:${firebaseUserId}`, syncId); } catch { /* Storage can be disabled; in-tab scheduling still works. */ }
-        }
-      }
-      if (mode === "corrections") for (const id of followupGroups) {
-        if (options.followupScope !== "attendance") markRefreshed(firebaseUserId, `coverage:activities:${id}`);
-        if (options.followupScope !== "activities") markRefreshed(firebaseUserId, `coverage:attendance:${id}`);
-      }
-      if (typeof window !== "undefined" && (mode === "essential" || mode === "schedule" || (options.automatic ?? options.refreshSchedule === false))) window.dispatchEvent(new CustomEvent("nexusclass:kodland-synced", { detail: { mode, scope: options.followupScope } }));
-      return result;
-    };
-    if (mode === "corrections") {
-      const scopedGroup = options.refreshSchedule === false && options.correctionGroupIds?.length === 1 && followupGroups.includes(options.correctionGroupIds[0]) ? options.correctionGroupIds[0] : null;
-      const readFollowup = (name: string): Promise<Row[]> => scopedGroup ? readKodlandLocal(async () => (await getDocs(query(syncCollection(name), where("external_class_id", "==", scopedGroup)))).docs.map(item => ({ ...(item.data() as Row), id: item.id })), syncId, `Leitura da turma em ${name}`) : readLocal(name);
-      progress("Lendo presença, atividades e aulas salvas…");
-      const previousGroups = await readLocal("kodland_groups");
-      const groupUpdates: Array<(batch: FirebaseWriteBatch) => void> = snapshot.groups.flatMap(group => {
-        const previous = previousGroups.find(item => String(item.external_id) === group.external_id);
-        return previous && Boolean(previous.archived) !== group.archived ? [(batch: FirebaseWriteBatch) => batch.update(doc(syncCollection("kodland_groups"), String(previous.id)), { archived: group.archived })] : [];
-      });
-      rosterChanged = groupUpdates.length > 0;
-      const previousReviews = options.followupScope === "attendance" ? [] : await readFollowup("kodland_reviews");
-      const previousAttendance = options.followupScope === "activities" ? [] : await readFollowup("kodland_attendance");
-      const previousLessons = options.refreshSchedule === false ? [] : await readLocal("kodland_lessons");
-      const reviews = options.followupScope === "attendance" ? [] : uniqueBy(snapshot.reviews, (item) => item.id);
-      const attendance = options.followupScope === "activities" ? [] : uniqueBy(snapshot.attendance ?? [], (item) => item.id);
-      const lessons = uniqueBy(snapshot.lessons ?? [], (item) => kodlandLessonDocumentId(item));
-      const previousLessonsById = new Map(previousLessons.map((lesson) => [String(lesson.id), lesson]));
-      const previousLessonsByLegacyKey = new Map(previousLessons.map((lesson) => [
-        `${String(lesson.external_class_id)}:${String(lesson.id)}`,
-        lesson,
-      ]));
-      const reviewsById = new Map(previousReviews.map(item => [String(item.id), item]));
-      const attendanceById = new Map(previousAttendance.map(item => [String(item.id), item]));
-      const upserts: Array<(batch: FirebaseWriteBatch) => void> = reviews.flatMap(item => {
-        const previous = reviewsById.get(item.id);
-        const payload = firestorePayload({ ...item, created_at: previous?.created_at ?? createdAt });
-        return changed(previous, payload) ? [(batch: FirebaseWriteBatch) => batch.set(doc(syncCollection("kodland_reviews"), item.id), payload)] : [];
-      });
-      const incoming = new Set(reviews.map((item) => item.id));
-      const reviewedGroupIds = new Set(
-        snapshot.review_group_ids?.map(String) ??
-          reviews.map((review) => String(review.external_class_id)),
-      );
-      const deletes: Array<(batch: FirebaseWriteBatch) => void> = previousReviews
-        .filter(
-          (item) =>
-            activityRowInScope(item, reviewedGroupIds, snapshot.review_lesson_ids) &&
-            !incoming.has(String(item.id)),
-        )
-        .map((item) => (batch) =>
-          batch.delete(doc(syncCollection("kodland_reviews"), String(item.id))));
-      const attendanceUpserts: Array<(batch: FirebaseWriteBatch) => void> = attendance.flatMap(item => {
-        const previous = attendanceById.get(item.id);
-        const payload = firestorePayload({ ...item, created_at: previous?.created_at ?? createdAt });
-        return changed(previous, payload) ? [(batch: FirebaseWriteBatch) => batch.set(doc(syncCollection("kodland_attendance"), item.id), payload)] : [];
-      });
-      const incomingAttendance = new Set(attendance.map((item) => item.id));
-      const attendanceGroupIds = new Set(
-        snapshot.attendance_group_ids?.map(String) ??
-          attendance.map((item) => String(item.external_class_id)),
-      );
-      const attendanceDeletes: Array<(batch: FirebaseWriteBatch) => void> = previousAttendance
-        .filter((item) => attendanceGroupIds.has(String(item.external_class_id)) && !incomingAttendance.has(String(item.id)))
-        .map((item) => (batch) => batch.delete(doc(syncCollection("kodland_attendance"), String(item.id))));
-      const lessonUpserts: Array<(batch: FirebaseWriteBatch) => void> = lessons.flatMap((item) => {
-        const documentId = kodlandLessonDocumentId(item);
-        const previous = (
-          previousLessonsById.get(documentId) ??
-          previousLessonsByLegacyKey.get(`${item.external_class_id}:${item.id}`)
-        ) as Partial<KodlandLesson> | undefined;
-        const payload = firestorePayload(mergeSyncedKodlandLesson(item, previous, createdAt));
-        return changed(previous as Row | undefined, payload) ? [(batch: FirebaseWriteBatch) => batch.set(doc(syncCollection("kodland_lessons"), documentId), payload)] : [];
-
-      });
-      const staleLessonDeletes = staleScheduledKodlandLessonIds(previousLessons, lessons)
-        .map((id) => (batch: FirebaseWriteBatch) => batch.delete(doc(syncCollection("kodland_lessons"), id)));
-      const rankingWrites: Array<(batch: FirebaseWriteBatch) => void> = [];
-      if (snapshot.ranking?.length) {
-        const known = new Map((await rows("kodland_students")).map(item => [String(item.id), item]));
-        for (const item of snapshot.ranking) if (known.get(item.id)?.external_class_id === item.external_class_id && known.get(item.id)?.progress_summary !== item.progress_summary && /^\d+(?:[.,]\d+)?\/\d+(?:[.,]\d+)?$/.test(item.progress_summary)) rankingWrites.push(batch => batch.update(doc(syncCollection("kodland_students"), item.id), { progress_summary: item.progress_summary }));
-      }
-      const progressWrites: Array<(batch: FirebaseWriteBatch) => void> = [];
-      if (snapshot.task_progress && options.followupScope !== "attendance") {
-        const progress = uniqueBy(snapshot.task_progress.map(validateKodlandTaskProgress), item => item.id);
-        const existingProgress = await readFollowup("kodland_task_progress");
-        const ids = new Set(progress.map(item => item.id));
-        const previousById = new Map(existingProgress.map(item => [String(item.id), item]));
-        progress.forEach(item => { if (changed(previousById.get(item.id), item)) progressWrites.push(batch => batch.set(doc(syncCollection("kodland_task_progress"), item.id), item)); });
-        existingProgress.filter(item => activityRowInScope(item, reviewedGroupIds, snapshot.review_lesson_ids) && !ids.has(String(item.id))).forEach(item => progressWrites.push(batch => batch.delete(doc(syncCollection("kodland_task_progress"), String(item.id)))));
-      }
-      persistencePhase = "gravação";
-      options.assertActive?.();
-      progress("Salvando presença e atividades no Firebase…");
-      const changedWrites = [
-        ...groupUpdates,
-        ...upserts,
-        ...deletes,
-        ...attendanceUpserts,
-        ...attendanceDeletes,
-        ...lessonUpserts,
-        ...staleLessonDeletes,
-        ...progressWrites,
-        ...rankingWrites,
-      ];
-      sourceChanged = changedWrites.length > 0 || followupGroups.some(id => options.followupScope !== "attendance" && !refreshStamp(firebaseUserId, `coverage:activities:${id}`) || options.followupScope !== "activities" && !refreshStamp(firebaseUserId, `coverage:attendance:${id}`));
-      await commitWrites(changedWrites, beforePersist, writeProgress);
-      return finish({ group_count: 0, student_count: 0, review_count: reviews.length, progress_count: snapshot.task_progress?.length ?? 0, attendance_count: attendance.length, lesson_count: lessons.length, extra_lesson_count: 0 });
-    }
-    if (mode === "classroom") {
-      const previous = await readLocal("kodland_groups");
-      const writes: Array<(batch: FirebaseWriteBatch) => void> = [];
-      for (const group of snapshot.groups) {
-        const target = previous.find(item => item.external_id === group.external_id);
-        if (!target) continue;
-        const fields = firestorePayload({ next_lesson_date: group.next_lesson_date, next_lesson_number: group.next_lesson_number, next_lesson_id: group.next_lesson_id, next_lesson_title: group.next_lesson_title, next_lesson_url: group.next_lesson_url });
-        if (Object.entries(fields).some(([key, value]) => target[key] !== value)) writes.push(batch => batch.update(doc(syncCollection("kodland_groups"), String(target.id)), fields));
-      }
-      persistencePhase = "gravação";
-      await commitWrites(writes, beforePersist, writeProgress);
-      return finish({ group_count: snapshot.groups.length, student_count: 0, review_count: 0, lesson_count: 0, extra_lesson_count: 0 });
-    }
-    if (mode === "profiles") {
-      const previousStudents = await readLocal("kodland_students");
-      const writes: Array<(batch: FirebaseWriteBatch) => void> = studentProfileUpdates(previousStudents, snapshot.students)
-        .map((student) => {
-          const next = sanitizeKodlandStudentRecord({
-            ...student,
-            id: student.id,
-            hidden: Boolean(student.hidden),
-            created_at: String(student.created_at ?? createdAt),
-            updated_at: createdAt,
-          });
-          return (batch) => batch.set(doc(syncCollection("kodland_students"), String(student.id)), firestorePayload(next));
-        });
-      persistencePhase = "gravação";
-      options.assertActive?.();
-      progress("Salvando alunos no Firebase…");
-      await commitWrites(writes, beforePersist);
-      return finish({ group_count: 0, student_count: writes.length, review_count: 0, lesson_count: 0, extra_lesson_count: 0 });
-    }
-    progress("Lendo turmas, alunos, aulas e agenda salvos…");
-    const [oldGroups, oldStudents, oldLessons, oldExtraLessons, oldAvailability] = await Promise.all([
-      readLocal("kodland_groups"), readLocal("kodland_students"), readLocal("kodland_lessons"), readLocal("kodland_extra_lessons"), readLocal("kodland_availability"),
-    ]);
-    const links = new Map(
-      oldGroups.map((item) => [
-        String(item.external_id),
-        item.local_class_id ?? null,
-      ]),
-    );
-    const groups = uniqueBy(snapshot.groups, (item) => item.external_id);
-    const students = uniqueBy(snapshot.students, (item) => item.id);
-    const lessons = uniqueBy(
-      snapshot.lessons,
-      (item) => kodlandLessonDocumentId(item),
-    );
-    const extraLessons = uniqueBy(snapshot.extra_lessons, (item) => item.id);
-    const availability = uniqueBy(snapshot.availability, (item) => item.id);
-    const oldStudentsById = new Map(oldStudents.map((student) => [String(student.id), student]));
-    const oldLessonsById = new Map(oldLessons.map((lesson) => [String(lesson.id), lesson]));
-    const oldLessonsByLegacyKey = new Map(oldLessons.map((lesson) => [
-      `${String(lesson.external_class_id)}:${String(lesson.id)}`,
-      lesson,
-    ]));
-    const upserts: Array<(batch: FirebaseWriteBatch) => void> = [];
-    const deletes: Array<(batch: FirebaseWriteBatch) => void> = [];
-    const previousCollections = new Map<string, Map<string, Row>>([
-      ["kodland_groups", new Map(oldGroups.map(item => [String(item.id), item]))],
-      ["kodland_students", oldStudentsById],
-      ["kodland_lessons", oldLessonsById],
-      ["kodland_extra_lessons", new Map(oldExtraLessons.map(item => [String(item.id), item]))],
-      ["kodland_availability", new Map(oldAvailability.map(item => [String(item.id), item]))],
-    ]);
-    const enqueue = (collection: string, id: string, incoming: object) => {
-      const payload = firestorePayload(incoming) as Row;
-      if (changed(previousCollections.get(collection)?.get(id), payload)) upserts.push(batch => batch.set(doc(syncCollection(collection), id), payload));
-    };
-    groups.forEach(item => enqueue("kodland_groups", item.external_id, {
-      ...item, id: item.external_id, local_class_id: links.get(item.external_id) ?? null,
-      created_at: previousCollections.get("kodland_groups")?.get(item.external_id)?.created_at ?? createdAt,
-    }));
-    students.forEach((item) => {
-      const previous = oldStudentsById.get(item.id) ?? oldStudents.find(saved => saved.external_id === item.external_id);
-      enqueue("kodland_students", item.id, sanitizeKodlandStudentRecord({
-        ...item,
-        ...studentLessonCreditsPatch(item, previous),
-        phone: String(item.phone || previous?.phone || ""),
-        student_phone: String(previous?.student_phone ?? ""),
-        hidden: Boolean(previous?.hidden ?? false),
-        created_at: String(previous?.created_at ?? createdAt),
-      }));
-    });
-    lessons.forEach((item) => {
-      const documentId = kodlandLessonDocumentId(item);
-      const previous = (
-        oldLessonsById.get(documentId) ??
-        oldLessonsByLegacyKey.get(`${item.external_class_id}:${item.id}`)
-      ) as Partial<KodlandLesson> | undefined;
-      enqueue("kodland_lessons", documentId, mergeSyncedKodlandLesson(item, previous, createdAt));
-    });
-    const staleScheduledLessonIds = staleScheduledKodlandLessonIds(oldLessons, lessons);
-    staleScheduledLessonIds.forEach((id) =>
-      deletes.push((batch) => batch.delete(doc(syncCollection("kodland_lessons"), id))),
-    );
-    // Lesson endpoints are optional during the lightweight refresh. Keep an
-    // older lesson rather than treating a temporary upstream omission as a
-    // deletion; a future full reconciliation can remove confirmed stale rows.
-    if (snapshot.extra_lessons_synced === true) {
-      const incomingExtraIds = new Set(extraLessons.map((item) => item.id));
-      oldExtraLessons
-        .filter((item) =>
-          shouldDeleteStaleExtra(
-            item,
-            incomingExtraIds,
-            snapshot.extra_lessons_complete === true,
-          ) && !extraLessons.some((incoming) => samePersistedExtra(item, incoming)),
-        )
-        .forEach((item) =>
-          deletes.push((batch) =>
-            batch.delete(doc(syncCollection("kodland_extra_lessons"), String(item.id))),
-          ),
-        );
-      const updatedExtraIds = new Set<string>();
-      extraLessons.forEach((item) => {
-        const previous = oldExtraLessons.find((lesson) =>
-          samePersistedExtra(lesson, item),
-        );
-        const documentId = String(previous?.id ?? item.id);
-        if (updatedExtraIds.has(documentId)) return;
-        updatedExtraIds.add(documentId);
-        enqueue("kodland_extra_lessons", documentId, { ...mergeSyncedKodlandExtraLesson(item, previous as Partial<KodlandExtraLesson> | undefined, createdAt, snapshot.extra_lessons_complete === true), id: documentId, updated_at: createdAt });
-      });
-    }
-    if (snapshot.availability_synced === true) {
-      const incomingAvailabilityIds = new Set(availability.map((item) => item.id));
-      oldAvailability
-        .filter((item) => !incomingAvailabilityIds.has(String(item.id)))
-        .forEach((item) =>
-        deletes.push((batch) =>
-          batch.delete(doc(syncCollection("kodland_availability"), String(item.id))),
-        ),
-      );
-      availability.forEach(item => enqueue("kodland_availability", item.id, {
-        ...item, created_at: previousCollections.get("kodland_availability")?.get(item.id)?.created_at ?? createdAt,
-      }));
-    }
-    persistencePhase = "gravação";
-    options.assertActive?.();
-    progress("Salvando turmas, alunos, aulas e agenda no Firebase…");
-    await commitWrites([...upserts, ...deletes], beforePersist, writeProgress);
-    return finish({
-      group_count: groups.length,
-      student_count: students.length,
-      review_count: 0,
-      lesson_count: lessons.length,
-      extra_lesson_count: extraLessons.length,
-      group_ids: groups
-        .filter((group) => !group.archived)
-        .map((group) => group.external_id),
-    });
-    } catch (error) {
-      if (error instanceof KodlandSyncReadTimeout) throw error;
-      const failure = firestoreFailure(error);
-      console.error("[kodland-sync-persistence]", JSON.stringify({
-        syncId,
-        phase: persistencePhase,
-        code: failure.code,
-      }));
-      if (["resource-exhausted", "permission-denied", "unauthenticated", "unavailable", "deadline-exceeded"].includes(failure.code)) throw Object.assign(new KodlandSyncPersistenceError(syncId, persistencePhase, failure.detail), { code: failure.code });
-      try {
-        await beforePersist();
-        if (mode === "corrections") await setDoc(doc(syncCollection("sync_status"), "corrections"), { status: "failed", sync_id: syncId, group_status: Object.fromEntries(followupGroups.map(id => [id, "failed"])) }, { merge: true });
-        await setDoc(syncStatusRef, {
-          status: "failed",
-          sync_id: syncId,
-          mode,
-          failed_at: now(),
-          phase: persistencePhase,
-        });
-      } catch {
-        // Preserve the original persistence error when even the status marker cannot be saved.
-      }
-      throw Object.assign(new KodlandSyncPersistenceError(syncId, persistencePhase, failure.detail), { code: failure.code });
-    }
-    }, { scope: mode, trigger: (options.automatic ?? options.refreshSchedule === false) ? "automatic" : "manual", reference: syncId }, result => ({ groups: result.group_count, students: result.student_count, activities: result.review_count, progress: result.progress_count ?? 0, attendance: result.attendance_count ?? 0, lessons: result.lesson_count })));
+    return withKodlandBrowserLock(firebaseUserId, options.automatic === true, run);
   },
   syncAll: async (
     username: string,
@@ -3741,11 +3227,8 @@ export const kodlandApi = {
     options: KodlandSyncOptions = {},
   ): Promise<KodlandSyncResult> => {
     const requestedOwnerId = authUser().uid;
-    options = { ...options, storage: options.storage ?? await kodlandStoragePolicy() };
-    const local = options.storage === "browser";
-    onProgress?.(local ? "Preparando sincronização…" : "Preparando sincronização manual; aguardando operação em andamento, se houver…");
-    const priority = local ? async <T,>(_uid: string, run: () => Promise<T>) => run() : withKodlandManualPriority;
-    return priority(requestedOwnerId, () => observeOperation<KodlandSyncResult>("kodland_sync", async () => {
+    onProgress?.("Preparando sincronização…");
+    return observeOperation<KodlandSyncResult>("kodland_sync", async () => {
     const ownerId = requestedOwnerId;
     const assertSyncOwner = () => {
       options.assertActive?.();
@@ -3767,8 +3250,7 @@ export const kodlandApi = {
       reviewCount += result.review_count;
     }
     assertSyncOwner();
-    const browserStorage = core.storage === "browser";
-    const lessons = (browserStorage ? (await readKodlandBrowser(ownerId))?.collections.kodland_lessons ?? [] : await allRows("kodland_lessons", ownerId, true)) as unknown as KodlandLesson[];
+    const lessons = ((await readKodlandBrowser(ownerId))?.collections.kodland_lessons ?? []) as unknown as KodlandLesson[];
     const pendingLessons = lessons
       .filter((lesson): lesson is KodlandLesson & { source_lesson_id: string } =>
         authorizedGroupIds.has(lesson.external_class_id) && Boolean(lesson.source_lesson_id) &&
@@ -3796,8 +3278,7 @@ export const kodlandApi = {
       const batch = materialLessons.slice(index, index + KODLAND_MATERIAL_BATCH_SIZE);
       const end = Math.min(index + batch.length, materialLessons.length);
       onProgress?.(`Atualizando materiais: ${index + 1}–${end} de ${materialLessons.length} aula(s)…`);
-      const materialsLock = browserStorage ? <T,>(_uid: string, work: () => Promise<T>) => withKodlandBrowserLock(_uid, false, work) : withKodlandSyncLock;
-      const loadedCount = await materialsLock(ownerId, async () => {
+      const loadedCount = await withKodlandBrowserLock(ownerId, false, async () => {
       const materials = await requestKodlandMaterials(
         username,
         password,
@@ -3807,39 +3288,25 @@ export const kodlandApi = {
         })),
       );
       assertSyncOwner();
-      const writes: Array<(batch: FirebaseWriteBatch) => void> = [];
-      materials.forEach((material) => {
-        const lesson = lessonsByMaterial.get(materialKey(material));
-        if (!lesson) return;
-        const updates = mergeLoadedKodlandMaterials(lesson, material);
-        writes.push((firestoreBatch) => firestoreBatch.update(
-          doc(ref("kodland_lessons", ownerId), lesson.id),
-          firestorePayload({ ...updates, updated_at: now() }),
-        ));
-      });
-      const beforePersist = async () => { options.assertActive?.(); assertSyncOwner(); };
-      await beforePersist();
-      if (browserStorage) {
-        await updateKodlandBrowser(ownerId, state => {
-          const byKey = new Map(materials.map(material => [materialKey(material), material]));
-          state.collections.kodland_lessons = state.collections.kodland_lessons.map(row => {
-            const lesson = row as unknown as KodlandLesson;
-            const material = byKey.get(materialKey({ group_id: lesson.external_class_id, source_lesson_id: lesson.source_lesson_id ?? "" }));
-            return material ? { ...row, ...mergeLoadedKodlandMaterials(lesson, material) } : row;
-          });
-        }, () => getFirebaseAuth().currentUser?.uid === ownerId);
-      } else await commitWrites(writes, beforePersist);
+      options.assertActive?.();
+      await updateKodlandBrowser(ownerId, state => {
+        const byKey = new Map(materials.map(material => [materialKey(material), material]));
+        state.collections.kodland_lessons = (state.collections.kodland_lessons ?? []).map(row => {
+          const lesson = row as unknown as KodlandLesson;
+          if (!lessonsByMaterial.has(materialKey({ group_id: lesson.external_class_id, source_lesson_id: lesson.source_lesson_id ?? "" }))) return row;
+          const material = byKey.get(materialKey({ group_id: lesson.external_class_id, source_lesson_id: lesson.source_lesson_id ?? "" }));
+          return material ? { ...row, ...mergeLoadedKodlandMaterials(lesson, material), updated_at: now() } : row;
+        });
+      }, () => getFirebaseAuth().currentUser?.uid === ownerId);
       return materials.length;
       });
       materialCount += loadedCount;
     }
-    if (browserStorage) {
-      announceKodlandBrowser(ownerId, "materials");
-      return { ...core, review_count: reviewCount, material_count: materialCount, storage: "browser" };
-    }
+    announceKodlandBrowser(ownerId, "materials");
     let payrollWarning: string | undefined;
     try {
       assertSyncOwner();
+      onProgress?.("Atualizando folha oficial…");
       const payroll = await kodlandPayrollApi.sync(username, password, onProgress);
       const incomplete = payroll.periods.filter(period => !period.complete);
       if (incomplete.length) payrollWarning = `Há ${incomplete.length} competência(s) com valores oficiais incompletos. Essas competências não entraram na projeção; sincronize novamente após a conferência na Kodland.`;
@@ -3847,18 +3314,14 @@ export const kodlandApi = {
       assertSyncOwner();
       payrollWarning = reason instanceof Error ? reason.message : "A folha oficial não pôde ser atualizada.";
     }
-    if ((await readKodlandBrowser(ownerId))?.active) {
-      await updateKodlandBrowser(ownerId, state => { state.active = false; }, () => getFirebaseAuth().currentUser?.uid === ownerId);
-      announceKodlandBrowser(ownerId, "essential");
-    }
     return {
       ...core,
-      storage: "firebase",
+      storage: "browser",
       review_count: reviewCount,
       material_count: materialCount,
       payroll_warning: payrollWarning,
     };
-    }, { scope: "complete", trigger: "manual" }, result => ({ groups: result.group_count, students: result.student_count, activities: result.review_count, lessons: result.lesson_count }), result => result.payroll_warning ? "warning" : "success"));
+    }, { scope: "complete", trigger: "manual" }, result => ({ groups: result.group_count, students: result.student_count, activities: result.review_count, lessons: result.lesson_count }), result => result.payroll_warning ? "warning" : "success");
   },
   loadLessonMaterials: async (
     lesson: Pick<KodlandLesson, "id" | "external_class_id" | "source_lesson_id">,
@@ -3874,43 +3337,21 @@ export const kodlandApi = {
     }
     const sourceLessonId = lesson.source_lesson_id;
     const local = await readKodlandBrowser(uid);
-    if (local?.active) {
-      const current = local.collections.kodland_lessons?.find(item => item.id === lesson.id) as KodlandLesson | undefined;
-      if (!current || current.external_class_id !== lesson.external_class_id || current.source_lesson_id !== lesson.source_lesson_id) throw new ApiError(409, "Atualize a lista de aulas antes de abrir o material.");
-      const [material] = await forAccount(uid, () => requestKodlandMaterials(username, password, [{ group_id: lesson.external_class_id, source_lesson_id: sourceLessonId }], execution));
-      const updated = { ...current, ...mergeLoadedKodlandMaterials(current, material) };
-      await updateKodlandBrowser(uid, state => { state.collections.kodland_lessons = state.collections.kodland_lessons.map(item => item.id === updated.id ? updated as unknown as BrowserRow : item); }, () => getFirebaseAuth().currentUser?.uid === uid);
-      announceKodlandBrowser(uid, "materials");
-      return updated;
-    }
-    const lessonRef = doc(ref("kodland_lessons"), lesson.id);
-    const currentSnapshot = await getDoc(lessonRef);
-    const current = currentSnapshot.data() as KodlandLesson | undefined;
-    if (!currentSnapshot.exists() || !current ||
-        current.external_class_id !== lesson.external_class_id ||
-        current.source_lesson_id !== lesson.source_lesson_id) {
-      throw new ApiError(409, "A aula mudou desde a última sincronização. Atualize a página e tente novamente.");
-    }
+    const current = local?.collections.kodland_lessons?.find(item => item.id === lesson.id) as KodlandLesson | undefined;
+    if (!current || current.external_class_id !== lesson.external_class_id || current.source_lesson_id !== lesson.source_lesson_id) throw new ApiError(409, "Atualize a lista de aulas antes de abrir o material.");
     const hadLoadedMaterials = hasKodlandMaterials(current);
     try {
-      const [material] = await forAccount(operationUid, () => requestKodlandMaterials(username, password, [{
-        group_id: lesson.external_class_id,
-        source_lesson_id: sourceLessonId,
-      }], execution));
-      if (!material || material.group_id !== lesson.external_class_id ||
-          material.source_lesson_id !== lesson.source_lesson_id) {
-        throw new Error("O servidor retornou materiais de outra aula. Tente novamente.");
-      }
-      const updates = mergeLoadedKodlandMaterials(current, material);
-      await forAccount(operationUid, () => beforePersist());
-      await forAccount(operationUid, () => updateDoc(lessonRef, { ...updates, updated_at: now() }));
-      notifyStudentNotificationsChanged();
-      return { ...current, ...updates };
+      const [material] = await forAccount(uid, () => requestKodlandMaterials(username, password, [{ group_id: lesson.external_class_id, source_lesson_id: sourceLessonId }], execution));
+      if (!material || material.group_id !== lesson.external_class_id || material.source_lesson_id !== lesson.source_lesson_id) throw new Error("O servidor retornou materiais de outra aula. Tente novamente.");
+      const updated = { ...current, ...mergeLoadedKodlandMaterials(current, material) };
+      await beforePersist();
+      await updateKodlandBrowser(uid, state => { state.collections.kodland_lessons = (state.collections.kodland_lessons ?? []).map(item => item.id === updated.id ? updated as unknown as BrowserRow : item); }, () => getFirebaseAuth().currentUser?.uid === uid);
+      announceKodlandBrowser(uid, "materials");
+      return updated;
     } catch (reason) {
       if (!hadLoadedMaterials) {
         try {
-          await forAccount(operationUid, () => beforePersist());
-          await forAccount(operationUid, () => updateDoc(lessonRef, { materials_status: "error", updated_at: now() }));
+          await updateKodlandBrowser(uid, state => { const row = (state.collections.kodland_lessons ?? []).find(item => item.id === lesson.id); if (row) Object.assign(row, { materials_status: "error", updated_at: now() }); }, () => getFirebaseAuth().currentUser?.uid === uid);
         } catch {
           // Preserve the original failure; existing links remain untouched.
         }
@@ -3919,11 +3360,12 @@ export const kodlandApi = {
     }
   },
   linkGroup: async (externalId: string, localClassId: string | null) => {
-    const operationUid = authUser().uid;
-    await forAccount(operationUid, () => updateDoc(doc(ref("kodland_groups", operationUid), externalId), {
-      local_class_id: localClassId,
-      updated_at: now(),
-    }));
+    const uid = authUser().uid;
+    await updateKodlandBrowser(uid, state => {
+      const group = (state.collections.kodland_groups ?? []).find(item => String(item.id) === externalId || String(item.external_id) === externalId);
+      if (!group) throw new ApiError(404, "Turma não encontrada na cópia local.");
+      Object.assign(group, { local_class_id: localClassId, updated_at: now() });
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
   },
   updateStudent: async (
     id: string,
@@ -3936,24 +3378,22 @@ export const kodlandApi = {
       >
     >,
   ) => {
-    const operationUid = authUser().uid;
-    const reference = doc(ref("kodland_students", operationUid), id);
-    const current = await forAccount(operationUid, () => getDoc(reference));
-    if (!current.exists()) throw new ApiError(404, "Aluno não encontrado.");
-    const record = sanitizeKodlandStudentRecord({
-      ...(current.data() as Row),
-      ...payload,
-      id,
-      updated_at: now(),
-    });
-    await forAccount(operationUid, () => setDoc(reference, firestorePayload(record)));
+    const uid = authUser().uid;
+    await updateKodlandBrowser(uid, state => {
+      const students = state.collections.kodland_students ?? [];
+      const index = students.findIndex(item => String(item.id) === id);
+      if (index < 0) throw new ApiError(404, "Aluno não encontrado.");
+      students[index] = sanitizeKodlandStudentRecord({ ...students[index], ...payload, id, updated_at: now() }) as BrowserRow;
+      state.collections.kodland_students = students;
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
   },
   hideStudent: async (id: string) => {
-    const operationUid = authUser().uid;
-    await forAccount(operationUid, () => updateDoc(doc(ref("kodland_students", operationUid), id), {
-      hidden: true,
-      updated_at: now(),
-    }));
+    const uid = authUser().uid;
+    await updateKodlandBrowser(uid, state => {
+      const student = (state.collections.kodland_students ?? []).find(item => String(item.id) === id);
+      if (!student) throw new ApiError(404, "Aluno não encontrado.");
+      Object.assign(student, { hidden: true, updated_at: now() });
+    }, () => getFirebaseAuth().currentUser?.uid === uid);
   },
 };
 
@@ -4161,11 +3601,11 @@ export const dataApi = {
     if (preview.already_imported) return preview;
     await assertTaskBoardReadyForDataChange(ownerId);
     assertDataOwner(ownerId);
-    const writes = backupCollectionNames.flatMap((name) => backupRows(value, name).map((item) =>
+    const writes = backupCollectionNames.filter((name) => !browserCollection(name)).flatMap((name) => backupRows(value, name).map((item) =>
       (batch: FirebaseWriteBatch) => batch.set(
         doc(ref(name, ownerId), item.id),
         { ...item, ...invalidatedCallState(name) },
-        { merge: name !== "kodland_students" && name !== "manual_students" },
+        { merge: name !== "manual_students" },
       ),
     ));
     const finance = backupFinance(value);
@@ -4184,7 +3624,13 @@ export const dataApi = {
       created_at: importedAt,
       schema_version: value.schema_version,
     });
-    if (await readKodlandBrowser(ownerId)) await updateKodlandBrowser(ownerId, state => { state.active = false; }, () => getFirebaseAuth().currentUser?.uid === ownerId);
+    // Kodland data restored from a backup becomes the browser copy until the next synchronization.
+    const restored = backupCollectionNames.filter((name) => browserCollection(name)).map((name) => [name, backupRows(value, name).map((item) => ({ ...item, ...invalidatedCallState(name) }))] as const).filter(([, items]) => items.length);
+    if (restored.length) await updateKodlandBrowser(ownerId, state => {
+      for (const [name, items] of restored) state.collections[name] = items as BrowserRow[];
+      state.active = true; state.updatedAt = importedAt; state.coreAt ||= importedAt;
+    }, () => getFirebaseAuth().currentUser?.uid === ownerId);
+    payrollReadCache.invalidate(ownerId);
     notifyStudentNotificationsChanged();
     publishSyncDataChanged({ uid: ownerId, scope: "manual", domains: ["agenda", "activities", "attendance", "ranking", "payments"], resourceId: "backup-import", revision: importedAt, completedAt: Date.now() });
     return { ...preview, imported_at: importedAt };

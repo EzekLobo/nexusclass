@@ -68,9 +68,3 @@ it("continua avaliando turmas próprias quando seus dados estão disponíveis, j
  const items=evaluateStudentNotifications(source.lessons,source.obligations,settings,new Date(stamp));expect(items.filter(item=>item.source==="manual")).toHaveLength(1);expect(items.filter(item=>item.source==="kodland")).toHaveLength(3);
 });
 
-it("preserva confirmações conhecidas ao mudar do Firebase para o cache durante uma indisponibilidade",async()=>{
- const source=await loadStudentNotificationSource("a",settings);const items=evaluateStudentNotifications(source.lessons,source.obligations,settings,new Date(stamp));
- const previous=reconcileNotificationCases([],[items[0]],stamp);previous[0].confirmed_revisions=[items[0].revision];mock.history=previous;
- mock.state!.active=false;const store=createStudentNotificationStore("a");await store.cases();
- mock.state!.active=true;mock.quota=true;expect(needsNotificationContact((await store.cases())[0])).toBe(false);
-});

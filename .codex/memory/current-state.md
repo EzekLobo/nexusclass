@@ -1,3 +1,18 @@
+## Firestore só para dados próprios e backup — 02/12/2026
+
+- Decisão do usuário: o banco não espelha mais dados voláteis da Kodland. Removidos o modo
+  Firebase de `kodlandApi.sync`/`syncScope`, a política admin Navegador/Firebase
+  (`/api/kodland/policy`, `kodland-storage-policy.ts`, aba Sincronização do admin) e os
+  marcadores `sync_status`. `rows()` lê coleções `kodland_*` (inclusive folha) sempre da cópia
+  IndexedDB; estado do coordenador em `localStorage` (`createLocalSyncStateStore`).
+  Importar backup recria a cópia local. Doc: `docs/KODLAND_BROWSER_CACHE.md`.
+- Shell/AuthGuard vivem em `app/(app)/layout.tsx`; páginas usam `useAuthUser()`. `api.ts` tem
+  cache de 30 s com dedup para leituras próprias, invalidado por escritas do módulo e eventos
+  `storage`. Rota `/api/kodland/sync` reaproveita token Kodland por credencial
+  (`kodland-session-cache.ts`) e verifica o token Firebase pelo Admin SDK quando configurado.
+- Pendente: catálogo compartilhado no Firestore (`kodland_catalog/{courseId}` + lista por tutor),
+  backup periódico automático, validação em produção.
+
 ## Aprovação com envio Kodland — workspace local em 17/11/2026
 
 - A flag server-only `KODLAND_CORRECTION_WRITE_ENABLED` habilita aprovação explícita

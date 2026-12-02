@@ -1,5 +1,5 @@
 import { defaultTutorPreferences } from "./manual-operations";
-import { kodlandApi, manualTeachingApi, tutorPreferencesApi } from "./api";
+import { manualTeachingApi, tutorPreferencesApi } from "./api";
 import { missingActivityList } from "./activity-missing-list";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ uid: "a", status: { status: "complete", sync_id: "1" }, failProgress: false, browser: null as Record<string, unknown> | null }));
@@ -59,12 +59,6 @@ describe("fontes de alertas", () => {
     expect(evaluateStudentNotifications(source.lessons, source.obligations, { ...settings, classroom_rule: "none_submitted" }, new Date("2026-10-28T12:00:00Z"))).toEqual([]);
     expect(evaluateStudentNotifications(source.lessons, source.obligations, { ...settings, homework_days_after_lesson: 1 }, new Date("2026-10-28T12:00:00Z")).map(item => item.category)).toEqual(["classroom", "homework"]);
   });
-  it("não devolve snapshot vazio bem-sucedido se sincronização ou rede falhar", async () => {
-    mock.status.status = "failed";
-    await expect(loadStudentNotificationSource("a", settings)).rejects.toThrow("preservados");
-    mock.status.status = "complete"; mock.failProgress = true;
-    await expect(loadStudentNotificationSource("a", settings, true)).rejects.toThrow("network");
-  });
   it("isola cache por UID e rejeita troca de conta", async () => {
     await loadStudentNotificationSource("a", settings);
     mock.uid = "b";
@@ -74,21 +68,7 @@ describe("fontes de alertas", () => {
 });
 
 afterEach(()=>vi.restoreAllMocks());
-it("reutiliza fontes por seis horas e permite atualização manual antes do prazo",async()=>{
- let now=Date.parse("2026-10-31T10:00:00Z");vi.spyOn(Date,"now").mockImplementation(()=>now);
- const reads=vi.spyOn(kodlandApi,"groups");
- await loadStudentNotificationSource("a",settings);expect(reads).toHaveBeenCalledTimes(1);
- now+=359*60000;await loadStudentNotificationSource("a",settings);expect(reads).toHaveBeenCalledTimes(1);
- now+=60000;await loadStudentNotificationSource("a",settings);expect(reads).toHaveBeenCalledTimes(2);
- await loadStudentNotificationSource("a",settings,true);expect(reads).toHaveBeenCalledTimes(3);
-});
 
-it("falha de uma turma no Firebase não bloqueia as demais nem autoriza apagar seus casos",async()=>{
- Object.assign(mock.status,{status:"failed",mode:"corrections",main_status:"failed",group_status:{ready:"complete",blocked:"failed"}});
- vi.spyOn(kodlandApi,"groups").mockResolvedValue({items:[{external_id:"ready",archived:false},{external_id:"blocked",archived:false}] as NotificationSourceSnapshot["groups"]});
- const source=await loadStudentNotificationSource("a",settings,true);
- expect(source.coverage).toEqual({manual:true,attendance:["ready"],activities:["ready"]});
-});
 
 it("retries manual alert data after a transient failure instead of caching failure for six hours", async () => {
  mock.browser = { active: true, collections: {}, groupCompletedAt: {}, updatedAt: "2026-11-09" };

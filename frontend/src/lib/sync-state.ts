@@ -1,5 +1,4 @@
-import { collection, doc, getDoc, getDocs, runTransaction } from "firebase/firestore";
-import { getFirebaseAuth, getFirebaseDb } from "./firebase";
+import { getFirebaseAuth } from "./firebase";
 import { SYNC_POLICY_VERSION, type SyncHistory, type SyncScope } from "./sync-policy";
 
 export type SyncState = SyncHistory & {
@@ -47,117 +46,110 @@ function hasLease(value: Record<string, unknown> | undefined, key: string, token
   return value?.token === token && value.key === key && typeof value.expires_at === "number" && value.expires_at > now;
 }
 
-/** All automatic scopes share one per-account lease, including across devices. */
-export function createFirestoreSyncStateStore(uid: string): SyncStateStore {
-  const cache = new Map<string, { state: SyncState; readAt: number }>();
+type PersistedSyncState = { version: 1; lease?: SyncLease; config?: { activation_at?: number; activation_version?: number; policy_version?: number }; entries: Record<string, Record<string, unknown>> };
+const memoryFallback = new Map<string, PersistedSyncState>();
+const storageKey = (uid: string) => `nexusclass:sync-state:${uid}`;
+function loadPersisted(uid: string): PersistedSyncState {
+  const empty: PersistedSyncState = { version: 1, entries: {} };
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(storageKey(uid)) : null;
+    if (raw) { const value = JSON.parse(raw) as PersistedSyncState; if (value?.version === 1 && value.entries && typeof value.entries === "object") return value; }
+  } catch { /* fall through to memory */ }
+  return memoryFallback.get(uid) ?? empty;
+}
+function savePersisted(uid: string, value: PersistedSyncState): void {
+  memoryFallback.set(uid, value);
+  try { if (typeof window !== "undefined") window.localStorage.setItem(storageKey(uid), JSON.stringify(value)); } catch { /* memory copy remains */ }
+}
+export function clearLocalSyncState(uid?: string): void {
+  if (uid) { memoryFallback.delete(uid); try { window.localStorage.removeItem(storageKey(uid)); } catch {} return; }
+  memoryFallback.clear();
+}
+
+/**
+ * Automatic scopes share one per-account lease inside this browser. Kodland data is a browser copy,
+ * so the control state lives next to it instead of costing Firestore transactions per claim.
+ * Tabs coordinate through Web Locks in the coordinator; devices sync independently.
+ */
+export function createLocalSyncStateStore(uid: string): SyncStateStore {
   const assertOwner = () => {
     if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("A conta conectada mudou durante a atualização.");
   };
-  const reference = (id: string) => doc(getFirebaseDb(), "users", uid, "sync_status", id);
-  const lock = () => reference("auto_lock");
-  const entry = (identity: SyncIdentity) => reference(syncStateDocumentId(identity.key));
+  const mutate = <T,>(work: (value: PersistedSyncState) => T): T => {
+    const value = loadPersisted(uid);
+    const result = work(value);
+    savePersisted(uid, value);
+    return result;
+  };
+  const entryOf = (value: PersistedSyncState, identity: SyncIdentity) => decodeState(identity, value.entries[syncStateDocumentId(identity.key)]);
   return {
-    async read(identity, force = false) {
+    async read(identity) {
       assertOwner();
-      const cached = cache.get(identity.key);
-      if (!force && cached && Date.now() - cached.readAt < 60_000) return { ...cached.state };
-      const snapshot = await getDoc(entry(identity));
-      assertOwner();
-      const state = decodeState(identity, snapshot.data());
-      cache.set(identity.key, { state, readAt: Date.now() });
-      return { ...state };
+      return { ...entryOf(loadPersisted(uid), identity) };
     },
     async trackedStates() {
       assertOwner();
-      // One read when activation is loaded; no per-card scan or new composite index.
-      const snapshot = await getDocs(collection(getFirebaseDb(), "users", uid, "sync_status"));
-      assertOwner();
-      return snapshot.docs.flatMap(document => {
-        const data = document.data();
-        if (!document.id.startsWith("auto_entry_") || !["attendance", "recordings"].includes(String(data.scope)) || typeof data.key !== "string" || typeof data.resource_id !== "string") return [];
+      const value = loadPersisted(uid);
+      return Object.entries(value.entries).flatMap(([id, data]) => {
+        if (!id.startsWith("auto_entry_") || !["attendance", "recordings"].includes(String(data.scope)) || typeof data.key !== "string" || typeof data.resource_id !== "string") return [];
         const identity: SyncIdentity = { key: data.key, scope: data.scope as SyncScope, resourceId: data.resource_id };
         const state = decodeState(identity, data);
-        if (state.last_attempt_at === null) return [];
-        cache.set(identity.key, { state, readAt: Date.now() });
-        return [state];
+        return state.last_attempt_at === null ? [] : [state];
       });
     },
     async initialisedAt(now) {
       assertOwner();
-      return runTransaction(getFirebaseDb(), async transaction => {
-        const config = reference("auto_config");
-        const snapshot = await transaction.get(config);
-        assertOwner();
-        const current = snapshot.data() ?? {};
-        const value = current.activation_at;
-        if (typeof value === "number" && Number.isFinite(value)) return value;
-        // Legacy initialised_at could have been created while the integration was off.
-        // Keep it for audit; explicit activation never discards existing occurrence states.
-        transaction.set(config, { ...current, activation_at: now, activation_version: 1, policy_version: SYNC_POLICY_VERSION });
+      return mutate(value => {
+        const current = value.config?.activation_at;
+        if (typeof current === "number" && Number.isFinite(current)) return current;
+        value.config = { ...value.config, activation_at: now, activation_version: 1, policy_version: SYNC_POLICY_VERSION };
         return now;
       });
     },
     async claim(identity, token, now, leaseMs, isDue) {
       assertOwner();
-      return runTransaction(getFirebaseDb(), async transaction => {
-        const leaseRef = lock(), stateRef = entry(identity);
-        const [leaseSnapshot, stateSnapshot] = await Promise.all([transaction.get(leaseRef), transaction.get(stateRef)]);
-        assertOwner();
-        const lease = leaseSnapshot.data();
-        if (typeof lease?.expires_at === "number" && lease.expires_at > now) return null;
-        const previous = decodeState(identity, stateSnapshot.data());
+      return mutate(value => {
+        if (value.lease && value.lease.expires_at > now) return null;
+        const previous = entryOf(value, identity);
         if (!isDue(previous)) return null;
-        transaction.set(leaseRef, { token, key: identity.key, expires_at: now + leaseMs });
-        transaction.set(stateRef, { ...previous, last_attempt_at: now, status: "running", error_code: null });
+        value.lease = { token, key: identity.key, expires_at: now + leaseMs };
+        value.entries[syncStateDocumentId(identity.key)] = { ...previous, last_attempt_at: now, status: "running", error_code: null };
         return previous;
       });
     },
     async renew(key, token, now, leaseMs) {
       assertOwner();
-      return runTransaction(getFirebaseDb(), async transaction => {
-        const leaseRef = lock();
-        const lease = (await transaction.get(leaseRef)).data();
-        assertOwner();
-        if (!hasLease(lease, key, token, now)) return false;
-        transaction.set(leaseRef, { token, key, expires_at: now + leaseMs });
+      return mutate(value => {
+        if (!hasLease(value.lease, key, token, now)) return false;
+        value.lease = { token, key, expires_at: now + leaseMs };
         return true;
       });
     },
     async finish(identity, token, now, result) {
       assertOwner();
-      const finished = await runTransaction(getFirebaseDb(), async transaction => {
-        const leaseRef = lock(), stateRef = entry(identity);
-        const [leaseSnapshot, stateSnapshot] = await Promise.all([transaction.get(leaseRef), transaction.get(stateRef)]);
-        assertOwner();
-        if (!hasLease(leaseSnapshot.data(), identity.key, token, now)) return false;
-        const previous = decodeState(identity, stateSnapshot.data());
-        transaction.set(stateRef, { ...previous, status: result.completed ? "complete" : "pending", last_success_at: now, next_due_at: result.nextDueAt ?? null, completed: result.completed, failures: 0, error_code: null, revision: result.revision ?? previous.revision });
-        transaction.set(leaseRef, { token: "", key: "", expires_at: 0 });
+      return mutate(value => {
+        if (!hasLease(value.lease, identity.key, token, now)) return false;
+        const previous = entryOf(value, identity);
+        value.entries[syncStateDocumentId(identity.key)] = { ...previous, status: result.completed ? "complete" : "pending", last_success_at: now, next_due_at: result.nextDueAt ?? null, completed: result.completed, failures: 0, error_code: null, revision: result.revision ?? previous.revision };
+        value.lease = undefined;
         return true;
       });
-      if (finished) cache.delete(identity.key);
-      return finished;
     },
     async fail(identity, token, now, code) {
       assertOwner();
-      const failed = await runTransaction(getFirebaseDb(), async transaction => {
-        const leaseRef = lock(), stateRef = entry(identity);
-        const [leaseSnapshot, stateSnapshot] = await Promise.all([transaction.get(leaseRef), transaction.get(stateRef)]);
-        assertOwner();
-        if (!hasLease(leaseSnapshot.data(), identity.key, token, now)) return false;
-        const previous = decodeState(identity, stateSnapshot.data());
+      return mutate(value => {
+        if (!hasLease(value.lease, identity.key, token, now)) return false;
+        const previous = entryOf(value, identity);
         const failures = previous.failures + 1;
-        transaction.set(stateRef, { ...previous, status: "error", completed: false, failures, error_code: code, next_due_at: now + Math.min(5 * 60_000, 15_000 * 2 ** Math.min(failures - 1, 5)) });
-        transaction.set(leaseRef, { token: "", key: "", expires_at: 0 });
+        value.entries[syncStateDocumentId(identity.key)] = { ...previous, status: "error", completed: false, failures, error_code: code, next_due_at: now + Math.min(5 * 60_000, 15_000 * 2 ** Math.min(failures - 1, 5)) };
+        value.lease = undefined;
         return true;
       });
-      if (failed) cache.delete(identity.key);
-      return failed;
     },
   };
 }
 
-/** Deterministic adapter for tests and local/demo execution. It never calls Firebase. */
+/** Deterministic adapter for tests and local/demo execution. It never touches storage. */
 export function createMemorySyncStateStore(config: { initialised_at?: number; activation_at?: number } = {}): SyncStateStore {
   const states = new Map<string, SyncState>();
   let lease: SyncLease | null = null;
