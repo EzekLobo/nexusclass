@@ -34,6 +34,14 @@ service cloud.firestore {
         && card.updated_at is string && card.updated_at.size() <= 40;
     }
 
+    // Course content is identical for every tutor; each tutor keeps only the list of courses assigned to them under users/{uid}.
+    match /kodland_catalog/{courseId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.lessons is list
+        && (!('id' in request.resource.data) || request.resource.data.id == courseId);
+    }
+
     match /users/{userId} {
       allow read, write: if signedInAs(userId);
 

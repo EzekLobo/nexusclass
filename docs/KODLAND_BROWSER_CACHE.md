@@ -10,6 +10,7 @@ Desde 02/12/2026 os dados recuperáveis da Kodland vivem **somente na cópia loc
 - Marcações do tutor sobre esses registros (status manual de extras, status financeiro de aulas Kodland, telefone/ocultação de alunos, vínculo turma ↔ turma própria, materiais carregados) são gravadas na mesma cópia.
 - Casos derivados de notificação e o controle da atualização automática (tentativas por ocorrência, leases do agendador) ficam no navegador (`notificationCache` do IndexedDB e `localStorage` `nexusclass:sync-state:{uid}`). A confirmação de contato continua exigindo gravação no Firestore.
 - Materiais são carregados sob demanda pelo backend autorizado; somente metadados e links ficam no cache.
+- O catálogo de cursos (aulas de cada curso e atividades por aula) é o único dado Kodland que também fica no Firestore, porque muda pouco: o conteúdo de cada curso vai para a coleção compartilhada `kodland_catalog/{courseId}` e a lista de cursos atribuídos ao tutor para `users/{uid}/kodland_catalog_index/assigned`. A cópia local vale por 24 h, a compartilhada por 14 dias; só depois disso (ou em **Atualizar cursos**) a Kodland é consultada. Materiais carregados por um tutor ficam disponíveis aos demais.
 
 Os dados ficam no IndexedDB `nexusclass-kodland-v1`, store `accounts`, chave UID. Não são gravados senha Kodland nem token Firebase. A confirmação ocorre somente após `transaction.oncomplete`; falha/aborto preserva a versão anterior. A conta é conferida antes da requisição, antes do commit e depois da confirmação. A cópia de outro UID não é usada.
 
