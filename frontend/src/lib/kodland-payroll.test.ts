@@ -74,8 +74,11 @@ describe("official payroll", () => {
     expect(period.entries[0]).toMatchObject({ lesson_date: "2026-10-06", planned_minutes: 90, actual_minutes: 100 });
     expect(() => normalizePayroll(raw, raw, "other")).toThrow("não pertence");
   });
-  it("blocks inconsistent totals, missing values and incompatible currencies", () => {
-    expect(normalizePayroll(raw, { ...raw, payout_amount: "99.00" }, "22").complete).toBe(false);
+  it("keeps the official total when entries do not reconcile, and blocks missing values and incompatible currencies", () => {
+    const mismatch = normalizePayroll(raw, { ...raw, payout_amount: "99.00" }, "22");
+    expect(mismatch.complete).toBe(true);
+    expect(mismatch.earned_cents).toBe(9900);
+    expect(mismatch.warnings?.[0]).toContain("total oficial");
     expect(normalizePayroll(raw, { ...raw, payout_currency: "USD" }, "22").complete).toBe(false);
     expect(normalizePayroll(raw, { ...raw, projected_amount_local: null }, "22").complete).toBe(false);
     expect(normalizePayroll(raw, { ...raw, entries: [raw.entries[0], raw.entries[0]] }, "22").complete).toBe(false);

@@ -10,7 +10,7 @@ export type PayrollPeriod = {
   currency: string; earned_cents: number | null; projected_cents: number | null;
   bonus_cents: number | null; corrections_cents: number | null;
   total_minutes: number; payable_lessons: number; projected_lessons: number;
-  complete: boolean; issues: string[]; entries: PayrollEntry[]; synced_at: string;
+  complete: boolean; issues: string[]; warnings?: string[]; entries: PayrollEntry[]; synced_at: string;
 };
 
 export const objectRecord = (value: unknown): Record<string, unknown> =>
@@ -41,6 +41,8 @@ export function normalizePayroll(summary: unknown, detail: unknown, teacherId: s
     throw new Error("A folha está incompleta. O histórico anterior foi preservado.");
   }
   const issues: string[] = [];
+  // Reconciliation gaps do not block the official total: the provider's totals and adjustments are authoritative.
+  const warnings: string[] = [];
   const currency = text(row.payout_currency || row.local_currency).toUpperCase();
   if (currency !== "BRL") issues.push("A moeda de pagamento não é BRL.");
   if (row.has_mixed_currencies || row.has_mixed_projected_currencies) issues.push("O período contém moedas diferentes.");
@@ -81,14 +83,14 @@ export function normalizePayroll(summary: unknown, detail: unknown, teacherId: s
     const payable = entries.filter(e => ["calculated", "projected"].includes(e.status));
     if (payable.some(e => e.currency !== "BRL" || e.amount_cents === null)) issues.push("Há aulas pagáveis sem valor em reais.");
     else if (Math.abs(payable.reduce((sum, e) => sum + e.amount_cents!, 0) + bonus + corrections - earned - projected) > 1) {
-      issues.push("A soma das aulas e ajustes diverge do total oficial. É necessário conferir a folha.");
+      warnings.push("A soma das aulas e ajustes diverge do total oficial. O total oficial é usado; a diferença aparece como ajuste.");
     }
   }
   return {
     id, teacher_id: teacherId, period_start: periodStart, approval_status: text(row.approval_status),
     currency, earned_cents: earned, projected_cents: projected, bonus_cents: bonus, corrections_cents: corrections,
     total_minutes: Number(row.total_minutes) || 0, payable_lessons: Number(row.payable_lessons) || 0,
-    projected_lessons: projectedCount, complete: issues.length === 0, issues, entries, synced_at: new Date().toISOString(),
+    projected_lessons: projectedCount, complete: issues.length === 0, issues, warnings, entries, synced_at: new Date().toISOString(),
   };
 }
 
