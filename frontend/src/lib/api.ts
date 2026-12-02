@@ -12,6 +12,7 @@ import { publishSyncDataChanged, subscribeSyncDataChanged, kodlandSyncDomains, t
 import { scopedOccurrenceKey, scopedOccurrence, validClassroomUrl, type KodlandScopedRequest, type KodlandScopedPayload, type KodlandScopedResult } from "./kodland-scoped-sync";
 import { latestKodlandLessons } from "./kodland-sync-policy";
 import { browserCollection, readKodlandBrowser, readKodlandBrowserRows, updateKodlandBrowser, type BrowserRow } from "./kodland-browser-cache";
+import { scheduleKodlandBackup } from "./kodland-backup";
 import { kodlandDocumentChanged } from "./kodland-write-diff";
 import { requestKodlandJson } from "./kodland-sync-client";
 import { observeOperation } from "./operation-log-client";
@@ -2999,7 +3000,7 @@ async function syncKodlandBrowser(username: string, password: string, mode: Kodl
   assert();
   if (mode === "corrections" && options.followupScope !== "attendance") for (const id of snapshot.review_group_ids ?? []) if (!options.activityWindows?.[id]) markRefreshed(user.uid, `activity-history:${id}`);
   const rosterChanged = mode === "corrections" && snapshot.groups.some(item => (previous?.collections.kodland_groups ?? []).some(old => old.external_id === item.external_id && Boolean(old.archived) !== item.archived));
-  if (changed) announceKodlandBrowser(user.uid, mode, options.followupScope, true, rosterChanged ? ["agenda"] : []);
+  if (changed) { announceKodlandBrowser(user.uid, mode, options.followupScope, true, rosterChanged ? ["agenda"] : []); scheduleKodlandBackup(user.uid); }
   else if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("nexusclass:kodland-synced", { detail: { mode, scope: options.followupScope } }));
   return { storage: "browser", group_count: snapshot.groups.length, student_count: snapshot.students.length, lesson_count: snapshot.lessons.length, extra_lesson_count: snapshot.extra_lessons.length, review_count: snapshot.reviews.length, attendance_count: snapshot.attendance?.length ?? 0, progress_count: snapshot.task_progress?.length ?? 0, group_ids: snapshot.groups.filter(item => !item.archived).map(item => item.external_id) };
 }

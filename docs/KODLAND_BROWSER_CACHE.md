@@ -28,9 +28,10 @@ Uma conta sem cópia local (navegador novo, cache limpo) lê listas vazias até 
 - **Baixar JSON** exporta os dados próprios do Firestore e as coleções Kodland da cópia local, sem campos transitórios de chamada.
 - **Importar** grava os dados próprios no Firestore e recria a cópia local com as coleções Kodland do arquivo (`active = true`). É o caminho para recuperar a cópia em outro navegador sem consultar a Kodland.
 - **Apagar dados** remove os dados próprios no Firestore e limpa a cópia local.
+- **Backup automático**: após uma sincronização que mudou a cópia, a aplicação grava as coleções Kodland em `users/{uid}/kodland_backup/*` (partes de até ~700 KB mais um manifesto), no máximo uma vez por dia e sem campos transitórios de chamada. Em um navegador sem cópia, o cartão Sincronização Kodland oferece **Restaurar do backup**.
 
 ## Limites
 
 - IndexedDB pode ser limpo pelo usuário/navegador; a Kodland pode ser consultada novamente quando houver conexão.
 - Isso não torna a aplicação offline: o shell ainda precisa de rede para abrir.
-- Não há envio automático de backup para o Firestore nesta etapa; a exportação é manual.
+- O backup automático depende de a aplicação estar aberta após uma sincronização; não há job em segundo plano com o navegador fechado.

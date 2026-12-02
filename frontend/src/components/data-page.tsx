@@ -1,5 +1,6 @@
 "use client";
 import { KodlandBrowserStorageError } from "@/lib/kodland-browser-cache";
+import { kodlandBackupInfo, restoreKodlandSnapshot } from "@/lib/kodland-backup";
 import { pauseKodlandAutoSync } from "@/lib/kodland-sync-lock";
 import { reportOperation } from "@/lib/operation-log-client";
 import { watchKodlandSync, KodlandSyncWaitError } from "@/lib/kodland-sync-client";
@@ -23,6 +24,7 @@ import {
   restoreKodlandCredentials,
 } from "@/lib/browser-credentials";
 import { formatMoney } from "@/lib/finance";
+const backupDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 import type { ManualAdapters } from "@/lib/manual-adapters";
 import { getFirebaseAuth } from "@/lib/firebase";
 import {
@@ -60,6 +62,9 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
   const [integrationUnavailable, setIntegrationUnavailable] = useState(false);
   const [saveCredentials, setSaveCredentials] = useState(true);
   const [storedKodlandEnabled, setStoredKodlandEnabled] = useState(false);
+  const [localCopyActive, setLocalCopyActive] = useState<boolean | null>(null);
+  const [backupInfo, setBackupInfo] = useState<{ saved_at: string } | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const kodlandEnabled = demo ? demo.kodlandEnabled === true : storedKodlandEnabled;
   useEffect(() => {
     if (demo || !syncOpen) return;
@@ -70,11 +75,36 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
   useEffect(() => {
     if (demo) return;
     void kodlandApi.browserState().then(async state => {
+      setLocalCopyActive(Boolean(state?.active));
       if (state?.active) { setStoredKodlandEnabled(true); return; }
       const preferences = await tutorPreferencesApi.get();
       setStoredKodlandEnabled(preferences.kodland_enabled);
     }).catch(() => { setIntegrationUnavailable(true); });
   }, [demo]);
+
+  useEffect(() => {
+    if (demo) return;
+    const uid = getFirebaseAuth().currentUser?.uid;
+    if (!uid) return;
+    let alive = true;
+    void kodlandBackupInfo(uid).then(info => { if (alive && getFirebaseAuth().currentUser?.uid === uid) setBackupInfo(info); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [demo, localCopyActive]);
+
+  async function restoreBackup() {
+    const uid = getFirebaseAuth().currentUser?.uid;
+    if (!uid || restoring || busy) return;
+    setRestoring(true); setError(""); setNotice("");
+    try {
+      const result = await restoreKodlandSnapshot(uid);
+      setLocalCopyActive(true); setStoredKodlandEnabled(true);
+      setNotice(`Cópia restaurada com ${result.restored} registros do backup de ${backupDate.format(new Date(result.saved_at))}.`);
+    } catch (reason) {
+      message(reason);
+    } finally {
+      setRestoring(false);
+    }
+  }
 
   const message = (reason: unknown) =>
     setError(
@@ -356,10 +386,15 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
       {(kodlandEnabled || integrationUnavailable || !demo) && <section className="panel data-sync-card" data-tour="data-sync">
         <div className="data-section-copy">
           <h2><RefreshCw size={19} aria-hidden="true" /> Sincronização Kodland</h2>
+          {!demo && backupInfo && <p className="muted">Último backup automático: {backupDate.format(new Date(backupInfo.saved_at))}.</p>}
+          {!demo && localCopyActive === false && <p className="muted">Este navegador ainda não tem a cópia dos dados da Kodland.{backupInfo ? " Restaure o backup ou sincronize." : " Sincronize para criá-la."}</p>}
         </div>
-        <Button type="button" disabled={busy} onClick={openSync}>
-          Sincronizar tudo
-        </Button>
+        <div className="form-actions data-sync-actions">
+          {!demo && localCopyActive === false && backupInfo && <Button type="button" className="button-ghost" disabled={busy || restoring} onClick={() => void restoreBackup()}>{restoring ? "Restaurando…" : "Restaurar do backup"}</Button>}
+          <Button type="button" disabled={busy || restoring} onClick={openSync}>
+            Sincronizar tudo
+          </Button>
+        </div>
       </section>}
 
       <section className="panel data-backup-card" aria-label="Backup completo">
