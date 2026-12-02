@@ -6,11 +6,10 @@ import { watchKodlandSync, KodlandSyncWaitError } from "@/lib/kodland-sync-clien
 
 import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
 import { Database, Download, RefreshCw, Upload } from "lucide-react";
-import { AuthGuard } from "@/components/auth-guard";
+import { useAuthUser } from "@/components/auth-user-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Modal } from "@/components/modal";
 import { ManualCsvPanel } from "@/components/manual-csv-panel";
-import { Shell } from "@/components/shell";
 import { Button, Input } from "@/components/ui";
 import {
   ApiError,
@@ -433,5 +432,6 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
 }
 
 export default function DataPage() {
-  return <AuthGuard>{(user) => <Shell user={user}><DataContent /></Shell>}</AuthGuard>;
+  const user = useAuthUser();
+  return <DataContent key={user.id} />;
 }

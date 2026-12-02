@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AuthGuard } from "@/components/auth-guard";
+import { useAuthUser } from "@/components/auth-user-context";
 import { Modal } from "@/components/modal";
 import { Button, Input } from "@/components/ui";
-import { Shell } from "@/components/shell";
 import { Plus, RefreshCw } from "lucide-react";
 import { KodlandStorageAdmin } from "@/components/kodland-storage-admin";
 import { OperationLogsPanel } from "@/components/operation-logs-panel";
@@ -274,5 +273,6 @@ function AdminContent() {
 }
 
 export default function AdminPage() {
-  return <AuthGuard>{(user) => <Shell key={user.id} user={user}><AdminContent /></Shell>}</AuthGuard>;
+  const user = useAuthUser();
+  return <AdminContent key={user.id} />;
 }

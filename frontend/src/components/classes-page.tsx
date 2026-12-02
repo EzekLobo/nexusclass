@@ -5,9 +5,8 @@ import { CorrectionsContent } from "./corrections-page";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MoreVertical, RefreshCw, Settings, Trash2 } from "lucide-react";
-import { AuthGuard } from "@/components/auth-guard";
+import { useAuthUser } from "@/components/auth-user-context";
 import { Modal } from "@/components/modal";
-import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui";
 import { ManualClassesPanel } from "@/components/manual-classes-panel";
 import type { ManualAdapters } from "@/lib/manual-adapters";
@@ -365,13 +364,6 @@ export function ClassesContent({ demo }: { demo?: { groups: KodlandGroup[]; stud
 }
 
 export default function ClassesPage() {
-  return (
-    <AuthGuard>
-      {(user) => (
-        <Shell user={user}>
-          <CorrectionsContent preferenceKey={user.id} classesContent={<ClassesContent />} />
-        </Shell>
-      )}
-    </AuthGuard>
-  );
+  const user = useAuthUser();
+  return <CorrectionsContent key={user.id} preferenceKey={user.id} classesContent={<ClassesContent />} />;
 }

@@ -8,8 +8,7 @@ import { MessageSettings } from "./message-settings";
 import { NotificationSettingsPanel } from "./student-notifications";
 import { DataContent } from "@/components/data-page";
 import { AccountUsernameSettings } from "@/components/account-username-settings";
-import { AuthGuard } from "@/components/auth-guard";
-import { Shell } from "@/components/shell";
+import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input } from "@/components/ui";
 import { AtSign, Bell, CalendarClock, Clock3, DatabaseBackup, MessageCircle, Plus, Plug, ShieldCheck } from "lucide-react";
 import { manualAdapter as productionAdapter } from "@/lib/manual-adapters-runtime";
@@ -189,4 +188,4 @@ export function SettingsContent({ adapter = productionAdapter, accountAccess = f
   </div>;
 }
 
-export default function SettingsPage() { return <AuthGuard>{(user) => <Shell user={user}><SettingsContent accountAccess administrator={user.email.trim().toLowerCase() === "ezeklobo.dev@gmail.com"} /></Shell>}</AuthGuard>; }
+export default function SettingsPage() { const user = useAuthUser(); return <SettingsContent key={user.id} accountAccess administrator={user.email.trim().toLowerCase() === "ezeklobo.dev@gmail.com"} />; }

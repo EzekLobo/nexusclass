@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Sparkles } from "lucide-react";
 import type { AssistantAnswer, AssistantAskInput } from "@/lib/assistant-contract";
 import { askAssistant, assistantSourceHref } from "@/lib/assistant-client";
-import { subscribeToAuth } from "@/lib/firebase-auth";
+import { subscribeToAuthUser } from "@/lib/firebase-auth";
 import { Modal } from "./modal";
 import { Button } from "./ui";
 import styles from "./activity-assistant.module.css";
@@ -67,7 +67,7 @@ export function ActivityAssistant({ activities, demo = false }: { activities: re
   useEffect(() => {
     if (demo) return;
     let owner: string | null | undefined;
-    return subscribeToAuth(user => {
+    return subscribeToAuthUser(user => {
       const uid = user?.id ?? null;
       if (owner === undefined) { owner = uid; return; }
       if (owner === uid) return;

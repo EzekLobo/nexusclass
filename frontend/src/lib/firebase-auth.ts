@@ -38,16 +38,28 @@ export async function reauthenticateWithFirebase(password: string): Promise<void
   await signInWithEmailAndPassword(getFirebaseAuth(), user.email, password);
 }
 
+/** Account changes only; no token refresh. Use for components that must reset state when the user switches. */
+export function subscribeToAuthUser(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(getFirebaseAuth(), (user) => callback(user ? mapFirebaseUser(user) : null));
+}
+
+/** Minimum spacing between forced token refreshes used to detect revoked or disabled accounts. */
+const accessCheckIntervalMs = 5 * 60_000;
+
 export function subscribeToAuth(callback: (user: User | null) => void): () => void {
   const auth = getFirebaseAuth();
   let checking = false;
   let stopped = false;
-  const checkAccess = async () => {
+  let verifiedAt = 0;
+  const checkAccess = async (force: boolean) => {
     const user = auth.currentUser;
     if (!user || checking || document.visibilityState === "hidden") return;
+    if (!force && Date.now() - verifiedAt < accessCheckIntervalMs) return;
     checking = true;
     try {
+      // A forced refresh is the only call that surfaces revocation; the SDK renews normal tokens on its own.
       await user.getIdToken(true);
+      verifiedAt = Date.now();
     } catch (error) {
       const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
       if (!stopped && auth.currentUser === user && ["auth/user-disabled", "auth/user-token-expired", "auth/invalid-user-token"].includes(code)) {
@@ -57,18 +69,16 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
       checking = false;
     }
   };
-  const verifyAccess = () => { void checkAccess().catch(() => undefined); };
+  const verifyAccess = () => { void checkAccess(false).catch(() => undefined); };
   const unsubscribe = onAuthStateChanged(auth, (user) => {
     callback(user ? mapFirebaseUser(user) : null);
-    if (user) verifyAccess();
+    if (user) void checkAccess(true).catch(() => undefined);
   });
-  const timer = window.setInterval(verifyAccess, 60_000);
   window.addEventListener("focus", verifyAccess);
   document.addEventListener("visibilitychange", verifyAccess);
   return () => {
     stopped = true;
     unsubscribe();
-    window.clearInterval(timer);
     window.removeEventListener("focus", verifyAccess);
     document.removeEventListener("visibilitychange", verifyAccess);
   };

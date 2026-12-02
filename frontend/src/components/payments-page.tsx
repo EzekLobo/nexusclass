@@ -11,13 +11,12 @@ import { StatementRequests } from "@/lib/statement-requests";
 import { readWithDeadline } from "@/lib/read-deadline";
 import { NextMonthPayrollCard } from "./next-month-payroll";
 import type { NextMonthPayroll } from "@/lib/next-month-payroll";
-import { AuthGuard } from "@/components/auth-guard";
+import { useAuthUser } from "@/components/auth-user-context";
 import { PaymentHistoryChart } from "@/components/payment-history-chart";
 import { PaymentStatement } from "@/components/dashboard-content";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Modal } from "@/components/modal";
 import { HeaderDropdown } from "@/components/header-dropdown";
-import { Shell } from "@/components/shell";
 import { Button, StatusBadge } from "@/components/ui";
 import {
   paymentsApi,
@@ -622,13 +621,6 @@ export function PaymentsContent({ adapter }: { adapter?: PaymentsAdapter } = {})
 }
 
 export default function PaymentsPage() {
-  return (
-    <AuthGuard>
-      {(user) => (
-        <Shell user={user}>
-          <PaymentsContent key={user.id} />
-        </Shell>
-      )}
-    </AuthGuard>
-  );
+  const user = useAuthUser();
+  return <PaymentsContent key={user.id} />;
 }

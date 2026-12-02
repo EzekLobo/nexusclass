@@ -21,16 +21,16 @@ import { validateTaskCard, validateTaskLists } from "@/lib/task-board";
 import { assertTaskBoardReadyForDataChange, clearTaskBoardLocalState, withTaskBoardDataChange } from "@/lib/task-board-store";
 import {
   collection,
-  deleteDoc,
+  deleteDoc as firestoreDeleteDoc,
   doc,
   getDoc,
   getDocs,
   orderBy,
   query,
-  runTransaction,
-  setDoc,
-  updateDoc,
-  writeBatch,
+  runTransaction as firestoreRunTransaction,
+  setDoc as firestoreSetDoc,
+  updateDoc as firestoreUpdateDoc,
+  writeBatch as firestoreWriteBatch,
   where,
 } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
@@ -662,16 +662,57 @@ async function forAccount<T>(userId: string, work: () => Promise<T>): Promise<T>
 }
 const ref = (name: string, userId = authUser().uid) =>
   collection(getFirebaseDb(), `users/${userId}/${name}`);
+
+/**
+ * Own-data collections are read by several components during one page mount and again on every
+ * navigation. Share in-flight reads and keep a short-lived copy; every write issued through this
+ * module and every cross-tab change event invalidates the account's entries.
+ */
+const ownRowsTtlMs = 30_000;
+const ownRowsCache = new Map<string, { expires: number; promise: Promise<Row[]> }>();
+function invalidateOwnRows(userId?: string): void {
+  if (!userId) { ownRowsCache.clear(); return; }
+  for (const key of [...ownRowsCache.keys()]) if (key.startsWith(`${userId}|`)) ownRowsCache.delete(key);
+}
+let ownRowsWindow: Window | undefined;
+function watchOwnRows(): void {
+  if (typeof window === "undefined" || ownRowsWindow === window || typeof window.addEventListener !== "function") return;
+  ownRowsWindow = window;
+  window.addEventListener("storage", event => { if (event.key?.startsWith("nexusclass")) invalidateOwnRows(); });
+}
+async function cachedOwnRows(userId: string, name: string, ordered: boolean): Promise<Row[]> {
+  watchOwnRows();
+  const key = `${userId}|${name}|${ordered ? "ordered" : "all"}`;
+  const entry = ownRowsCache.get(key);
+  if (entry && entry.expires > Date.now()) return entry.promise;
+  const target = ordered ? query(ref(name, userId), orderBy("created_at")) : ref(name, userId);
+  const promise = getDocs(target).then(snapshot => snapshot.docs.map(item => ({ ...(item.data() as Row), id: item.id })));
+  const next = { expires: Number.POSITIVE_INFINITY, promise };
+  ownRowsCache.set(key, next);
+  promise.then(() => { if (ownRowsCache.get(key) === next) next.expires = Date.now() + ownRowsTtlMs; }, () => { if (ownRowsCache.get(key) === next) ownRowsCache.delete(key); });
+  return promise;
+}
 const rows = async (name: string, remote = false): Promise<Row[]> => {
   const uid = authUser().uid;
   const cached = remote ? null : await readKodlandBrowserRows(uid, name);
   if (authUser().uid !== uid) throw new ApiError(401, "A conta conectada mudou.");
-  return cached ?? (await getDocs(query(ref(name, uid), orderBy("created_at")))).docs.map(item => ({ ...(item.data() as Row), id: item.id }));
+  return cached ?? cachedOwnRows(uid, name, true);
 };
 const allRows = async (name: string, userId = authUser().uid, remote = true): Promise<Row[]> => {
   const cached = remote ? null : await readKodlandBrowserRows(userId, name);
   if (authUser().uid !== userId) throw new ApiError(401, "A conta conectada mudou.");
-  return cached ?? (await getDocs(ref(name, userId))).docs.map(item => ({ ...(item.data() as Row), id: item.id }));
+  return cached ?? cachedOwnRows(userId, name, false);
+};
+// Writes go through these wrappers so cached reads never outlive a change made in this tab.
+const setDoc: typeof firestoreSetDoc = async (...args: Parameters<typeof firestoreSetDoc>) => { try { return await firestoreSetDoc(...args); } finally { invalidateOwnRows(); } };
+const updateDoc: typeof firestoreUpdateDoc = async (...args: Parameters<typeof firestoreUpdateDoc>) => { try { return await firestoreUpdateDoc(...args); } finally { invalidateOwnRows(); } };
+const deleteDoc: typeof firestoreDeleteDoc = async (...args: Parameters<typeof firestoreDeleteDoc>) => { try { return await firestoreDeleteDoc(...args); } finally { invalidateOwnRows(); } };
+const runTransaction = async <T,>(...args: Parameters<typeof firestoreRunTransaction<T>>): Promise<T> => { try { return await firestoreRunTransaction<T>(...args); } finally { invalidateOwnRows(); } };
+const writeBatch: typeof firestoreWriteBatch = (...args: Parameters<typeof firestoreWriteBatch>) => {
+  const batch = firestoreWriteBatch(...args);
+  const commit = batch.commit.bind(batch);
+  batch.commit = async () => { try { return await commit(); } finally { invalidateOwnRows(); } };
+  return batch;
 };
 type FirebaseWriteBatch = ReturnType<typeof writeBatch>;
 const uniqueBy = <T>(items: T[], key: (item: T) => string) => {
@@ -2885,8 +2926,21 @@ const sameRecord = (left: Record<string, unknown>, right: Record<string, unknown
 };
 
 /** Remove legacy e-mail/responsible fields the first time students are read. */
-async function ensureStudentPrivacyCleanup(uid: string) {
-  if (studentPrivacyCleanup.has(uid)) return;
+const privacyCleanupInFlight = new Map<string, Promise<void>>();
+/** Concurrent first reads share one cleanup pass instead of each re-reading the collection. */
+function sharedCleanup(key: string, done: Set<string>, run: () => Promise<void>): Promise<void> {
+  if (done.has(key)) return Promise.resolve();
+  let pending = privacyCleanupInFlight.get(key);
+  if (!pending) {
+    pending = run().finally(() => { if (privacyCleanupInFlight.get(key) === pending) privacyCleanupInFlight.delete(key); });
+    privacyCleanupInFlight.set(key, pending);
+  }
+  return pending;
+}
+function ensureStudentPrivacyCleanup(uid: string): Promise<void> {
+  return sharedCleanup(`kodland:${uid}`, studentPrivacyCleanup, () => runStudentPrivacyCleanup(uid));
+}
+async function runStudentPrivacyCleanup(uid: string) {
   const local = await readKodlandBrowser(uid);
   if (local?.active) {
     const current = local.collections.kodland_students ?? [];
@@ -2912,8 +2966,10 @@ async function ensureStudentPrivacyCleanup(uid: string) {
 }
 
 const manualStudentPrivacyCleanup = new Set<string>();
-async function ensureManualStudentPrivacyCleanup(uid: string) {
-  if (manualStudentPrivacyCleanup.has(uid)) return;
+function ensureManualStudentPrivacyCleanup(uid: string): Promise<void> {
+  return sharedCleanup(`manual:${uid}`, manualStudentPrivacyCleanup, () => runManualStudentPrivacyCleanup(uid));
+}
+async function runManualStudentPrivacyCleanup(uid: string) {
   const snapshot = await forAccount(uid, () => getDocs(ref("manual_students", uid)));
   const writes = snapshot.docs.flatMap((item) => {
     const raw = { ...(item.data() as Row), id: item.id };
@@ -4011,6 +4067,7 @@ export const dataApi = {
     return withTaskBoardDataChange(ownerId, async () => {
     await assertTaskBoardReadyForDataChange(ownerId);
     assertDataOwner(ownerId);
+    invalidateOwnRows(ownerId); // A backup must reflect the live base, not a copy from the last half minute.
     const dashboard = await dashboardApi.get();
     const collections = await Promise.all(backupCollectionNames.map((name) => allRows(name, ownerId)));
     const contents = Object.fromEntries(backupCollectionNames.map((name, index) => [name, collections[index].map(item => withoutTemporaryCallState(item, name))]));
@@ -4177,6 +4234,7 @@ export const dataApi = {
   },
 };
 export const __test = {
+  invalidateOwnRows,
   period,
   paymentDate,
   dashboardFrom,

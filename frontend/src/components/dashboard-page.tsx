@@ -5,14 +5,13 @@ import Link from "next/link";
 import { ScheduleEntryAction } from "@/components/schedule-entry-action";
 import { Info, RefreshCw } from "lucide-react";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AuthGuard } from "@/components/auth-guard";
+import { useAuthUser } from "@/components/auth-user-context";
 import { DashboardContent } from "@/components/dashboard-content";
 import {
   LessonMaterialModal,
   type LessonMaterialDetails,
 } from "@/components/lesson-material-modal";
 import { Modal } from "@/components/modal";
-import { Shell } from "@/components/shell";
 import { reuseSyncedRows } from "@/lib/reuse-synced-rows";
 import { syncPaymentsOnEntry } from "@/lib/auto-sync-payroll";
 import { useStudentNotifications } from "@/components/student-notifications";
@@ -1150,13 +1149,6 @@ function DashboardPageContent({ uid }: { uid: string }) {
 }
 
 export default function DashboardPage() {
-  return (
-    <AuthGuard>
-      {(user) => (
-        <Shell user={user}>
-          <DashboardPageContent key={user.id} uid={user.id} />
-        </Shell>
-      )}
-    </AuthGuard>
-  );
+  const user = useAuthUser();
+  return <DashboardPageContent key={user.id} uid={user.id} />;
 }

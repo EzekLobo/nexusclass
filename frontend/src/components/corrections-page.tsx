@@ -17,8 +17,7 @@ import { notificationMessage, needsNotificationContact, DEFAULT_ACTIVITY_MESSAGE
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House } from "lucide-react";
-import { AuthGuard } from "@/components/auth-guard";
-import { Shell } from "@/components/shell";
+import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input, StatusBadge } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { kodlandApi, manualCoursesApi, manualOperationsApi, manualPedagogyApi, manualTeachingApi, tutorPreferencesApi, type KodlandAttendance, type KodlandGroup, type KodlandLesson, type KodlandReview, type KodlandStudent } from "@/lib/api";
@@ -1424,5 +1423,6 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
 }
 
 export default function CorrectionsPage() {
-  return <AuthGuard>{(user) => <Shell user={user}><CorrectionsContent preferenceKey={user.id} /></Shell>}</AuthGuard>;
+  const user = useAuthUser();
+  return <CorrectionsContent key={user.id} preferenceKey={user.id} />;
 }

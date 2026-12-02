@@ -5,8 +5,7 @@ import { kodlandReadPreference } from "@/lib/kodland-read-preference";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readWithDeadline } from "@/lib/read-deadline";
 import { Archive, ArrowDown, ArrowUp, BookPlus, ChevronRight, Copy, Download, Pencil, Plus, Trash2, RefreshCw } from "lucide-react";
-import { AuthGuard } from "@/components/auth-guard";
-import { Shell } from "@/components/shell";
+import { useAuthUser } from "@/components/auth-user-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { isHttpUrl } from "@/lib/manual-pedagogy";
 import { Modal } from "@/components/modal";
@@ -214,4 +213,4 @@ export function LessonsContent({ demoData, manualAdapter }: { demoData?: { group
   </div>;
 }
 
-export default function LessonsPage() { return <AuthGuard>{(user) => <Shell user={user}><LessonsContent /></Shell>}</AuthGuard>; }
+export default function LessonsPage() { const user = useAuthUser(); return <LessonsContent key={user.id} />; }

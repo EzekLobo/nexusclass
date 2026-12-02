@@ -76,7 +76,7 @@ vi.mock("firebase/firestore", () => {
   };
 });
 
-import { dashboardApi, dataApi, kodlandApi, kodlandPayrollApi, manualTeachingApi } from "./api";
+import { __test, dashboardApi, dataApi, kodlandApi, kodlandPayrollApi, manualTeachingApi } from "./api";
 import { normalizePayroll } from "./kodland-payroll";
 import * as browserCache from "./kodland-browser-cache";
 
@@ -88,6 +88,7 @@ const lesson = (id: string, date = "2026-10-13") => ({
 });
 
 beforeEach(() => {
+  __test.invalidateOwnRows();
   vi.stubGlobal("fetch", vi.fn(async (url: unknown, options?: RequestInit) => {
     if (String(url).includes("/api/assistant/corrections") && options?.method === "DELETE") return Response.json({ reset_token: "00000000-0000-4000-8000-000000000000" });
     if (String(url).includes("/api/assistant/corrections") && options?.method === "POST") return Response.json({ reset_finished: true });

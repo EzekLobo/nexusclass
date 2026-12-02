@@ -18,10 +18,10 @@ vi.mock("firebase/firestore", async original => ({
     commit: async () => operations.forEach(operation => operation()),
   }; },
 }));
-import { classesApi, dashboardApi, lessonsApi, manualTeachingApi, paymentsApi, tutorPreferencesApi } from "./api";
+import { __test, classesApi, dashboardApi, lessonsApi, manualTeachingApi, paymentsApi, tutorPreferencesApi } from "./api";
 const date = "2026-11-15";
 const payment = { payment_date: date, status: "EXPECTED", total_cents: 10000, lessons: [] };
-beforeEach(() => { data.uid = "A"; data.records.clear(); data.writes.length = 0; data.onRead = undefined; });
+beforeEach(() => { data.uid = "A"; data.records.clear(); data.writes.length = 0; data.onRead = undefined; __test.invalidateOwnRows(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("account-bound asynchronous mutations", () => {

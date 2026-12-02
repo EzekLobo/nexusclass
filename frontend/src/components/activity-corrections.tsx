@@ -5,7 +5,7 @@ import type { CorrectionApproval, CorrectionRubric, CorrectionSuggestion } from 
 import { CORRECTION_BATCH_LIMIT } from "@/lib/correction-contract";
 import { approveCorrection, checkCorrection, suggestCorrection, discardCorrection, rubricError, safeCorrectionUrl, CorrectionRequestError, type KodlandCorrectionSelection } from "@/lib/correction-client";
 import type { ManualActivity } from "@/lib/manual-pedagogy";
-import { subscribeToAuth } from "@/lib/firebase-auth";
+import { subscribeToAuthUser } from "@/lib/firebase-auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { CorrectionRubricEditor } from "./activity-corrections-rubric";
 import { Modal } from "./modal";
@@ -68,7 +68,7 @@ export function ActivityCorrections({ activities, demo = false, onPrepareManual,
   useEffect(() => {
     if (demo) return;
     owner.current = getFirebaseAuth().currentUser?.uid ?? null;
-    return subscribeToAuth(user => {
+    return subscribeToAuthUser(user => {
       const uid = user?.id ?? null;
       if (owner.current === uid) return;
       owner.current = uid;

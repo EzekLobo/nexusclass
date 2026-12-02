@@ -8,7 +8,7 @@ vi.mock("firebase/auth", () => ({
   onAuthStateChanged: mocks.authChanged, signOut: mocks.signOut,
   sendPasswordResetEmail: vi.fn(), signInWithEmailAndPassword: vi.fn(),
 }));
-import { subscribeToAuth } from "./firebase-auth";
+import { subscribeToAuth, subscribeToAuthUser } from "./firebase-auth";
 const win = new EventTarget();
 const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
 let cleanup: (() => void) | undefined;
@@ -32,15 +32,19 @@ describe("verificação de acesso nas sessões abertas", () => {
     expect(mocks.token).toHaveBeenCalledWith(true);
     expect(mocks.signOut).toHaveBeenCalledWith(auth);
   });
-  it("verifica novamente no intervalo e ao retornar à janela", async () => {
+  it("não repete a verificação em intervalo fixo nem em retornos frequentes à janela", async () => {
     cleanup = subscribeToAuth(vi.fn());
     await vi.advanceTimersByTimeAsync(0);
     expect(mocks.token).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(mocks.token).toHaveBeenCalledTimes(2);
+    expect(mocks.token).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(mocks.token).toHaveBeenCalledTimes(3);
+    expect(mocks.token).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.token).toHaveBeenCalledTimes(2);
   });
   it("preserva a sessão quando há uma falha de conexão", async () => {
     mocks.token.mockRejectedValue({ code: "auth/network-request-failed" });
@@ -58,9 +62,17 @@ describe("verificação de acesso nas sessões abertas", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(mocks.token).toHaveBeenCalledTimes(1);
     cleanup(); cleanup = undefined;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
     window.dispatchEvent(new Event("focus"));
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(0);
     expect(mocks.token).toHaveBeenCalledTimes(1);
     expect(mocks.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+  it("subscribeToAuthUser só observa a conta, sem renovar token", async () => {
+    const callback = vi.fn();
+    cleanup = subscribeToAuthUser(callback);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callback).toHaveBeenCalledWith({ id: "teacher", name: "Ana", email: "teacher@example.test" });
+    expect(mocks.token).not.toHaveBeenCalled();
   });
 });

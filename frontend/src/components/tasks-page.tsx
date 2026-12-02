@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, Columns3, Copy, GripVertical, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { observeOperation } from "@/lib/operation-log-client";
-import { AuthGuard } from "@/components/auth-guard";
-import { Shell } from "@/components/shell";
+import { useAuthUser } from "@/components/auth-user-context";
 import { Modal } from "@/components/modal";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button, Input } from "@/components/ui";
@@ -206,4 +205,4 @@ export function TasksContent({ store = taskBoardStore }: { store?: TaskBoardStor
   </div>;
 }
 
-export default function TasksPage() { return <AuthGuard>{(user) => <Shell user={user}><TasksContent key={user.id} /></Shell>}</AuthGuard>; }
+export default function TasksPage() { const user = useAuthUser(); return <TasksContent key={user.id} />; }
