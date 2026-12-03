@@ -10,7 +10,10 @@
   nas demais; até 3 turmas por rodada; requisição em andamento compartilhada; manual pula turmas
   < 2 min; foco limitado a 1/min; backoff 1→30 min (`lib/kodland-backoff.ts`). Medição:
   `window.__nexusclassKodlandRequests` (`lib/kodland-request-meter.ts`).
-- Próximo pedido: modal próprio de correção (sem iframe) atualizando só a tarefa corrigida.
+- Modal de correção Kodland (`components/kodland-correction-modal.tsx`, rota `/api/kodland/submission`
+  read/grade): sem iframe (armazenamento particionado), sem IA; envio só com
+  `KODLAND_CORRECTION_WRITE_ENABLED`; após "sent" aplica `applyKodlandTaskCorrected` localmente.
+  Não validado com conta real (leitura nem escrita).
 - Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
   esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
 
