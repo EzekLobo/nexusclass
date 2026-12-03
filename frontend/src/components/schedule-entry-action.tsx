@@ -38,12 +38,12 @@ export function ScheduleEntryAction({ children, label, onDetails, className, cal
   }), [onDetails, onOpenCall, call, clock]);
   useEffect(() => () => gesture.dispose(), [gesture]);
 
-  return <div className="schedule-entry-action" style={{ position: "relative" }}>
+  return <div className={`schedule-entry-action${callUrl ? " has-call" : ""}`}>
     <button
       type="button"
       className={className}
       aria-label={label}
-      style={{ width: "100%", touchAction: "manipulation", ...(callUrl ? { paddingInlineEnd: 52 } : {}) }}
+      style={{ width: "100%", touchAction: "manipulation" }}
       onClick={event => gesture.activate(event.detail === 0 ? "keyboard" : "pointer")}
       onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); }}
     >{children}</button>
@@ -54,7 +54,7 @@ export function ScheduleEntryAction({ children, label, onDetails, className, cal
       rel="noopener noreferrer"
       aria-label={`Chamada disponível para ${label}. Abrir chamada`}
       title="Chamada disponível · Abrir chamada"
-      style={{ position: "absolute", top: 4, right: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, borderRadius: 8, color: "var(--success, #22c55e)", touchAction: "manipulation" }}
+      style={{ minHeight: 44, touchAction: "manipulation" }}
       onClick={event => {
         event.stopPropagation();
         gesture.cancel();
@@ -62,7 +62,7 @@ export function ScheduleEntryAction({ children, label, onDetails, className, cal
         if (!safeScheduleCallUrl(call, clock())) { event.preventDefault(); onDetails(); }
       }}
       onDoubleClick={event => event.stopPropagation()}
-    ><Video size={20} aria-hidden="true" /></a>}
+    ><Video size={16} aria-hidden="true" /><span aria-hidden="true">Entrar</span></a>}
   </div>;
 }
 

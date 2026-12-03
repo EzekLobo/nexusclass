@@ -12,7 +12,7 @@ describe("ScheduleEntryAction", () => {
     expect(html).toContain('aria-label="Aula M1L1"');
     expect(html).toContain('aria-label="Chamada disponível para Aula M1L1. Abrir chamada"');
     expect(html).toContain('href="https://learn.kodland.org/pt/class-room?sessionId=session-123"');
-    expect(html).toContain('min-width:44px;min-height:44px');
+    expect(html).toContain('min-height:44px');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html.indexOf("</button>")).toBeLessThan(html.indexOf("<a "));
   });
