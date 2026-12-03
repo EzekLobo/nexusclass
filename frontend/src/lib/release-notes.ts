@@ -10,11 +10,6 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    version: 2026120303, date: "2026-12-03", title: "Correção Kodland sem sair da tela",
-    description: "Na grade de Turmas, uma entrega pendente da Kodland abre em tela cheia no próprio NexusClass: enunciado com imagens à esquerda, entrega do aluno à direita e, no topo, Pontuação mínima, Pontuação máxima e Avaliar. Com o envio habilitado no servidor, a nota vai para a Kodland e só aquela tarefa é atualizada; sem ele, copie a correção.",
-    href: "/classes?tab=activities", action: "Abrir turmas",
-  },
-  {
     version: 2026120302, date: "2026-12-03", title: "Ranking da turma em imagem",
     description: "No menu de cada turma, Exportar ranking gera uma imagem com os alunos ativos, primeiro e último nome e pontuação, pronta para copiar, baixar ou compartilhar no grupo da turma.",
     href: "/classes?tab=activities", action: "Abrir turmas",

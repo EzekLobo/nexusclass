@@ -11,7 +11,6 @@ import { getSyncCoordinator, type SyncExecutionContext } from "./sync-coordinato
 import { publishSyncDataChanged, subscribeSyncDataChanged, kodlandSyncDomains, type SyncDataDomain } from "./sync-events";
 import { scopedOccurrenceKey, scopedOccurrence, validClassroomUrl, type KodlandScopedRequest, type KodlandScopedPayload, type KodlandScopedResult } from "./kodland-scoped-sync";
 import { latestKodlandLessons } from "./kodland-sync-policy";
-import { applyKodlandTaskCorrected } from "./kodland-task-corrected";
 import { browserCollection, readKodlandBrowser, readKodlandBrowserRows, updateKodlandBrowser, type BrowserRow } from "./kodland-browser-cache";
 import { scheduleKodlandBackup } from "./kodland-backup";
 import { kodlandDocumentChanged } from "./kodland-write-diff";
@@ -3066,15 +3065,6 @@ async function syncKodlandBrowser(username: string, password: string, mode: Kodl
 }
 
 export const kodlandApi = {
-  /** After a grade confirmed by the Kodland, update only that task locally: no group sync. */
-  markTaskCorrected: async (target: { groupId: string; studentId: string; taskId: string }): Promise<void> => {
-    const uid = authUser().uid;
-    let changed = 0;
-    await updateKodlandBrowser(uid, state => { changed = applyKodlandTaskCorrected(state.collections, target); }, () => getFirebaseAuth().currentUser?.uid === uid);
-    if (!changed) return;
-    notifyStudentNotificationsChanged("source", ["activities"]);
-    try { window.localStorage.setItem(`nexusclass:kodland-change:${uid}`, crypto.randomUUID()); } catch {}
-  },
   /** Patches only the requested operational fields; shared coordinator supplies cancellation/lease guards. */
   syncScope: async (username: string, password: string, input: KodlandScopedRequest, context?: SyncExecutionContext, options: { automatic?: boolean; assertActive?: () => void } = {}): Promise<KodlandScopedResult> => {
     const owner = authUser(), uid = owner.uid;

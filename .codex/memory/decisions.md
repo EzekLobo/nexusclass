@@ -176,3 +176,7 @@ Comparar conteúdo antes de gerar escritas, com timestamps técnicos fora da igu
 - Calcular alertas Kodland confirmados no cache usando a última configuração conhecida, sem habilitar regras desconhecidas. Reconciliação deve declarar cobertura por fonte/turma/categoria para preservar casos de grupos ou fontes indisponíveis.
 - Guardar shadow de configurações/histórico auxiliares, mas exigir confirmação remota para salvar novas regras e confirmar contato. Leitura local não equivale a contato ou envio de mensagem.
 - Faltas e atividades de aula Kodi referem-se à última ocorrência encerrada. Classificar a última aula automaticamente e conservar unknown quando faltarem estado/inventário/horário confiáveis.
+
+## 03/12/2026 — Correção Kodland abre em outra aba
+
+- O tutor preferiu manter a entrega abrindo em learn.kodland.org em nova aba. Foram testadas e descartadas: tela própria reconstruída (layout não ficou fiel) e iframe logado com `?token=&refresh_token=` (abre logado, mas cai em "Não é possível acessar a página" após ~8s). Código removido; histórico nos commits 674ecbc..6606380 da branch feat/classes-sync-ux.

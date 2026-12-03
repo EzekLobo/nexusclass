@@ -10,14 +10,7 @@
   nas demais; até 3 turmas por rodada; requisição em andamento compartilhada; manual pula turmas
   < 2 min; foco limitado a 1/min; backoff 1→30 min (`lib/kodland-backoff.ts`). Medição:
   `window.__nexusclassKodlandRequests` (`lib/kodland-request-meter.ts`).
-- Modal de correção Kodland (`components/kodland-correction-modal.tsx`, rota `/api/kodland/submission`
-  read/grade): tela própria no layout da Kodland (enunciado em `statementBlocks`, chat em
-  balões, Pontuação mínima/máxima + Avaliar no topo); envio só com
-  `KODLAND_CORRECTION_WRITE_ENABLED`; após "sent" aplica `applyKodlandTaskCorrected` local.
-  Iframe de learn.kodland.org foi testado e descartado em 03/12: a página abre logada com
-  `?token=&refresh_token=`, mas cai em "Oops / Não é possível acessar a página" após ~8s
-  (provável bloqueio de cookies de terceiros). Não validado com conta real.
-  Local sem `FIREBASE_SERVICE_ACCOUNT_JSON`: `authenticatedUid` cai na lookup REST.
+- Próximo pedido: modal próprio de correção (sem iframe) atualizando só a tarefa corrigida.
 - Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
   esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
 

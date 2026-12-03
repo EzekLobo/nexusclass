@@ -40,26 +40,6 @@ const cleanStatement = (html: string) => correctionSafeText(decodeEntities(html
   .replace(/<\/?(?:div|p|li|br|h[1-6])\b[^>]*>/gi, "\n")
   .replace(/<[^>]*>/g, ""))).trim();
 
-export type StatementBlock = { type: "text"; text: string } | { type: "image"; url: string };
-
-/** Statement as Kodland shows it: text and images in their original order, without empty layout lines. */
-export function statementBlocks(html: string): StatementBlock[] {
-  const blocks: StatementBlock[] = [];
-  const pushText = (chunk: string) => {
-    const text = cleanStatement(chunk).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    if (text) blocks.push({ type: "text", text });
-  };
-  let last = 0;
-  for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
-    pushText(html.slice(last, match.index));
-    const url = match[0].match(/\s+src\s*=\s*["']([^"']+)["']/i)?.[1];
-    if (url && /^https:\/\//i.test(decodeEntities(url))) blocks.push({ type: "image", url: decodeEntities(url) });
-    last = (match.index ?? 0) + match[0].length;
-  }
-  pushText(html.slice(last));
-  return blocks;
-}
-
 export function parseKodlandChat(value: unknown, conversation: string) {
   if (!Array.isArray(value) || value.length > 200) throw schemaError("A Kodland retornou um formato de conversa não reconhecido ou mais de 200 mensagens.");
   const authors = new Set<string>();
@@ -108,13 +88,11 @@ function gradingTimestamp(progress: Record<string, unknown>) {
   if (record(progress.comment) && typeof progress.comment.datetime === "string") return progress.comment.datetime;
 }
 
-type KodlandAccess = ReturnType<typeof parseKodlandCorrectionAccess>;
-
-/** Reads and validates one pending CHAT delivery; shared by assisted and manual correction. */
-async function loadKodlandTask(access: KodlandAccess, signal: AbortSignal, sessionToken?: string) {
+export async function readKodlandCorrection(input: CorrectionSuggestInput, access: ReturnType<typeof parseKodlandCorrectionAccess>, requestSignal: AbortSignal, sessionToken?: string): Promise<CorrectionContext> {
   const { taskId, studentId, groupId, lessonId, username, password } = access;
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(19000)]);
   const authError = () => correctionError(403, "kodland_access", "A Kodland recusou o acesso. Confira a conta salva e a permissão para a turma em Configurações.");
-  const checkStatus = (status: number): never => {
+  const checkStatus = (status: number) => {
     if ([400, 401, 403].includes(status)) throw authError();
     if (status === 404) throw correctionError(404, "kodland_missing", "A Kodland não encontrou a tarefa, entrega ou conversa selecionada.");
     if (status === 429) throw new AssistantError(429, "kodland_rate_limit", "A Kodland limitou as consultas. Tente novamente em um minuto.", 60);
@@ -159,33 +137,21 @@ async function loadKodlandTask(access: KodlandAccess, signal: AbortSignal, sessi
     if (imageUrls.some(url => !url)) throw schemaError("A Kodland não informou um endereço válido para a imagem do enunciado.");
     const statementImages = [...new Set(imageUrls.flatMap(url => url ? [decodeEntities(url)] : []))];
     // The authenticated task response already identifies the embedded images.
+    // Downloads still require an explicitly allowed host and validated bytes.
     const chat = await get(`chat_messages/?to_conversation=${conversation}`);
     const messages = parseKodlandChat(chat, conversation);
-    const revision = String(progress.progress_id);
-    return { token, taskId, studentId, groupId, lessonId, progress, conversation, maximum, minimum, precision, statement, statementBlocks: statementBlocks(html), statementImages, messages, revision, gradedAt: gradingTimestamp(progress) };
-  } catch (error) {
-    if (error instanceof AssistantError) throw error;
-    if (error instanceof KodlandLoginError) checkStatus(error.status);
-    if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) throw correctionError(504, "kodland_timeout", "A consulta à Kodland demorou demais. Tente novamente.");
-    throw unavailable();
-  }
-}
-
-export async function readKodlandCorrection(input: CorrectionSuggestInput, access: KodlandAccess, requestSignal: AbortSignal, sessionToken?: string): Promise<CorrectionContext> {
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(19000)]);
-  const { taskId, studentId, groupId, lessonId, progress, conversation, maximum, minimum, precision, statement, statementImages, messages, revision, gradedAt } = await loadKodlandTask(access, signal, sessionToken);
-  try {
     const sources = [
       ...statementImages.map((url, index) => ({ url, ref: `statement_image_${index + 1}`, purpose: "statement" as const })),
       ...messages.flatMap(message => message.image ? [{ url: message.image, ref: message.ref, purpose: "submission" as const }] : []),
     ];
     if (sources.length > 4) throw schemaError("A tarefa contém mais de quatro imagens e precisa de revisão na Kodland.");
-    // Downloads still require an explicitly allowed host and validated bytes.
     const images = await Promise.all(sources.map(async ({ url, ref, purpose }) => ({ ref, purpose, inlineData: await downloadKodlandImage(url, signal) })));
     const evidence = messages.map(message => ({ ref: message.ref, text: message.text }));
     const rubric = { max_score: maximum, precision, guidance: "Critério derivado do enunciado. Avalie cada requisito explícito e justifique o grau de atendimento ao conjunto.", criteria: [
       { id: "requisitos_do_enunciado", description: "Atendimento aos requisitos explícitos do enunciado", max_points: maximum },
     ] };
+    const revision = String(progress.progress_id);
+    const gradedAt = gradingTimestamp(progress);
     return {
       source: "kodland", activity_id: input.activity_id, revision, provenance: "server",
       ...(gradedAt ? { kodlandGradedAt: gradedAt } : {}),
@@ -197,42 +163,10 @@ export async function readKodlandCorrection(input: CorrectionSuggestInput, acces
     };
   } catch (error) {
     if (error instanceof AssistantError) throw error;
+    if (error instanceof KodlandLoginError) checkStatus(error.status);
     if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) throw correctionError(504, "kodland_timeout", "A consulta à Kodland demorou demais. Tente novamente.");
     throw unavailable();
   }
-}
-
-/** What the in-app correction modal shows: no AI, no image download, Kodland image URLs as-is. */
-export type KodlandSubmissionView = {
-  statement: string; statement_images: string[]; statement_blocks: StatementBlock[];
-  messages: { ref: string; text: string; image?: string }[];
-  max_score: number; min_score: number; precision: number;
-  snapshot_hash: string; correction_url: string; write_available: boolean;
-};
-
-function submissionHash(loaded: Awaited<ReturnType<typeof loadKodlandTask>>) {
-  const { taskId, studentId, groupId, lessonId, revision, conversation, progress, statement, statementImages, messages, maximum, minimum } = loaded;
-  return correctionHash({ view: 1, taskId, studentId, groupId, lessonId, revision, conversation, originalGrade: progress.grade, originalComment: progress.comment, gradedAt: progress.grade_datetime, statement, statementImages, messages, maximum, minimum });
-}
-
-export async function readKodlandSubmission(access: KodlandAccess, requestSignal: AbortSignal, sessionToken?: string): Promise<KodlandSubmissionView> {
-  const loaded = await loadKodlandTask(access, AbortSignal.any([requestSignal, AbortSignal.timeout(19000)]), sessionToken);
-  return {
-    statement: loaded.statement, statement_images: loaded.statementImages, statement_blocks: loaded.statementBlocks, messages: loaded.messages,
-    max_score: loaded.maximum, min_score: loaded.minimum, precision: loaded.precision,
-    snapshot_hash: submissionHash(loaded), write_available: kodlandCorrectionWriteEnabled(),
-    correction_url: `https://learn.kodland.org/pt/task/${loaded.taskId}/check/${loaded.studentId}`,
-  };
-}
-
-/** Grades a delivery seen in the modal: re-reads it, rejects changes, writes once and reads back. */
-export async function gradeKodlandSubmission(access: KodlandAccess, snapshotHash: string, score: number, feedback: string, signal: AbortSignal) {
-  if (!kodlandCorrectionWriteEnabled()) throw correctionError(403, "kodland_write_disabled", "O envio de notas à Kodland está desativado neste servidor. Copie a correção e abra a entrega na Kodland.");
-  const loaded = await loadKodlandTask(access, AbortSignal.any([signal, AbortSignal.timeout(19000)]));
-  if (submissionHash(loaded) !== snapshotHash) throw correctionError(409, "stale", "A entrega mudou desde que foi aberta. Reabra a correção.");
-  if (typeof score !== "number" || scoreUnits(score, loaded.precision) === null || score < 0 || score > loaded.maximum || (score !== 0 && score < loaded.minimum)) throw correctionError(400, "invalid_score", `A nota deve ficar entre ${loaded.minimum} e ${loaded.maximum}.`);
-  if (!text(feedback, 8000)) throw correctionError(400, "invalid_feedback", "Escreva um feedback de até 8000 caracteres.");
-  return writeKodlandCorrection({ taskId: loaded.taskId, studentId: loaded.studentId, groupId: loaded.groupId, lessonId: loaded.lessonId, progressId: loaded.revision, conversation: loaded.conversation }, loaded.token, score, feedback, loaded.gradedAt);
 }
 
 export async function prepareKodlandCorrectionWrite(target: KodlandCorrectionTarget, snapshotHash: string,
