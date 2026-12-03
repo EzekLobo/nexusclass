@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("./kodland-correction-images", { spy: true });
 import { downloadKodlandImage, matchesKodlandImage } from "./kodland-correction-images";
-import { kodlandDeliveryPending, openKodlandDelivery, parseKodlandChat, parseKodlandCorrectionAccess, prepareKodlandCorrectionWrite, readKodlandCorrection, writeKodlandCorrection } from "./kodland-correction";
+import { gradeKodlandSubmission, parseKodlandChat, statementBlocks, parseKodlandCorrectionAccess, prepareKodlandCorrectionWrite, readKodlandCorrection, readKodlandSubmission, writeKodlandCorrection } from "./kodland-correction";
 import { gradeCorrection } from "./correction-gemini";
 
 const input = { source: "kodland" as const, activity_id: "selection", request_id: "synthetic", expected_revision: "kodland:3:4:1:2" };
@@ -130,40 +130,72 @@ describe("contrato de nota e feedback do Learn", () => {
   });
 });
 
-describe("correção da Kodland dentro do app", () => {
-  const sso = "https://sso.production.kodland.org/login";
-  const progress = "https://backoffice.kodland.org/api/v2/student_groups/3/lesson/4/get_group_progress/";
+describe("correção no modal do app", () => {
+  const backoffice = "https://backoffice.kodland.org/api/v2/";
+  const answers = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    "https://sso.production.kodland.org/login": { access_token: "synthetic-token" },
+    [backoffice + "tasks/1/?group_id=3"]: { id: 1, kind: "CHAT", is_graded: true, min_grade: 0, max_grade: 10, unescaped_text_of_task: '<p>Desenhe um gato.</p><img src="https://media.example/enunciado.png">' },
+    [backoffice + "students/2/get_progress_by_task/1/"]: { progress_id: 5, conversation_node: { conversation: 7 }, grade: null, comment: null },
+    [backoffice + "student_groups/3/lesson/4/get_group_progress/"]: { students_progress: [{ student_id: 2, tasks_data: [{ task_id: 1, task_status_key: "TASK_SUBMITTED" }] }] },
+    [backoffice + "chat_messages/?to_conversation=7"]: [{ ...message, message: "Meu gato", is_file_image: true }],
+    ...overrides,
+  });
+  const stub = (table: Record<string, unknown>, writes: Array<{ url: string; body: unknown }> = []) => vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (options.method === "PUT") { writes.push({ url, body: JSON.parse(String(options.body)) }); return new Response(null, { status: 200 }); }
+    if (!(url in table)) return new Response(null, { status: 404 });
+    return Response.json(table[url]);
+  }));
 
-  it("abre a página de correção da Kodland já com a sessão do tutor", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "access-1", refresh_token: "refresh-1" })));
-    const page = await openKodlandDelivery(parseKodlandCorrectionAccess(access), new AbortController().signal);
-    expect(page.correction_url).toBe("https://learn.kodland.org/pt/task/1/check/2");
-    const embed = new URL(page.embed_url!);
-    expect(embed.origin + embed.pathname).toBe(page.correction_url);
-    expect(Object.fromEntries(embed.searchParams)).toEqual({ token: "access-1", refresh_token: "refresh-1" });
+  it("mostra enunciado, texto e imagens sem baixar anexos nem usar IA", async () => {
+    stub(answers());
+    const view = await readKodlandSubmission(parseKodlandCorrectionAccess(access), new AbortController().signal);
+    expect(view).toMatchObject({ statement: "Desenhe um gato.", statement_blocks: [{ type: "text", text: "Desenhe um gato." }, { type: "image", url: "https://media.example/enunciado.png" }], statement_images: ["https://media.example/enunciado.png"], max_score: 10, min_score: 0, precision: 0, messages: [{ text: "Meu gato", image: "https://media.example/a.png" }] });
+    expect(view.snapshot_hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(downloadKodlandImage).not.toHaveBeenCalled();
+    expect(JSON.stringify(view)).not.toMatch(/synthetic-token|synthetic-password/);
   });
 
-  it("sem refresh token, oferece só abrir na Kodland", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "access-1" })));
-    await expect(openKodlandDelivery(parseKodlandCorrectionAccess(access), new AbortController().signal)).resolves.toEqual({ embed_url: null, correction_url: "https://learn.kodland.org/pt/task/1/check/2" });
+  it("não envia nota com o envio desativado", async () => {
+    stub(answers());
+    await expect(gradeKodlandSubmission(parseKodlandCorrectionAccess(access), "a".repeat(64), 8, "Bom trabalho", new AbortController().signal)).rejects.toMatchObject({ code: "kodland_write_disabled" });
   });
 
-  it("explica quando a Kodland recusa a conta salva", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
-    await expect(openKodlandDelivery(parseKodlandCorrectionAccess(access), new AbortController().signal)).rejects.toMatchObject({ code: "kodland_access" });
+  it("recusa a nota quando a entrega mudou desde a abertura", async () => {
+    vi.stubEnv("KODLAND_CORRECTION_WRITE_ENABLED", "true");
+    stub(answers());
+    const view = await readKodlandSubmission(parseKodlandCorrectionAccess(access), new AbortController().signal);
+    const writes: Array<{ url: string; body: unknown }> = [];
+    stub(answers({ [backoffice + "chat_messages/?to_conversation=7"]: [{ ...message, message: "Meu gato editado" }] }), writes);
+    await expect(gradeKodlandSubmission(parseKodlandCorrectionAccess(access), view.snapshot_hash, 8, "Bom trabalho", new AbortController().signal)).rejects.toMatchObject({ code: "stale" });
+    expect(writes).toEqual([]);
   });
 
-  it("confere só aquela entrega depois da correção", async () => {
-    const answers = (status: string): Record<string, unknown> => ({
-      [sso]: { access_token: "access-1", refresh_token: "refresh-1" },
-      [progress]: { students_progress: [{ student_id: 2, tasks_data: [{ task_id: 1, task_status_key: status }, { task_id: 9, task_status_key: "TASK_SUBMITTED" }] }] },
-    });
-    for (const [status, pending] of [["TASK_SUBMITTED", true], ["TASK_SUBMITTED_LATE", true], ["TASK_CHECKED", false]] as const) {
-      const table = answers(status);
-      const fetcher = vi.fn(async (url: string) => Response.json(table[url]));
-      vi.stubGlobal("fetch", fetcher);
-      await expect(kodlandDeliveryPending(parseKodlandCorrectionAccess(access), new AbortController().signal)).resolves.toBe(pending);
-      expect(fetcher).toHaveBeenCalledTimes(2);
-    }
+  it("valida a escala e grava uma vez, confirmando pela releitura", async () => {
+    vi.stubEnv("KODLAND_CORRECTION_WRITE_ENABLED", "true");
+    stub(answers());
+    const view = await readKodlandSubmission(parseKodlandCorrectionAccess(access), new AbortController().signal);
+    await expect(gradeKodlandSubmission(parseKodlandCorrectionAccess(access), view.snapshot_hash, 11, "Bom", new AbortController().signal)).rejects.toMatchObject({ code: "invalid_score" });
+    const writes: Array<{ url: string; body: unknown }> = [];
+    const table = answers();
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit = {}) => {
+      if (options.method === "PUT") { writes.push({ url, body: JSON.parse(String(options.body)) }); return new Response(null, { status: 200 }); }
+      if (url === backoffice + "students/2/get_progress_by_task/1/" && ++reads > 1) return Response.json({ progress_id: 5, conversation_node: { conversation: 7 }, grade: 8, comment: "Bom trabalho", grade_datetime: "2026-12-03T12:00:00Z" });
+      return Response.json(table[url]);
+    }));
+    await expect(gradeKodlandSubmission(parseKodlandCorrectionAccess(access), view.snapshot_hash, 8, "Bom trabalho", new AbortController().signal)).resolves.toBe("sent");
+    expect(writes).toEqual([{ url: "https://backoffice.kodland.org/api/v1/grade/5/", body: { grade: 8, comment: "Bom trabalho" } }]);
+  });
+});
+
+describe("enunciado em blocos", () => {
+  it("mantém texto e imagens na ordem e tira as linhas vazias do layout", () => {
+    const html = '<div><div><p>Título</p></div><div></div><div></div><img src="https://media.example/1.png?a=1&amp;b=2"><div></div><p>Primeiro</p><br><br><br><p>Segundo</p></div><img src="javascript:alert(1)"><p>Fim</p>';
+    expect(statementBlocks(html)).toEqual([
+      { type: "text", text: "Título" },
+      { type: "image", url: "https://media.example/1.png?a=1&b=2" },
+      { type: "text", text: "Primeiro\n\nSegundo" },
+      { type: "text", text: "Fim" },
+    ]);
   });
 });

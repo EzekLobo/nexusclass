@@ -11,7 +11,7 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: 2026120303, date: "2026-12-03", title: "Correção Kodland sem sair da tela",
-    description: "Na grade de Turmas, uma entrega pendente abre a própria página de correção da Kodland numa janela dentro do NexusClass, já com sua conta. Corrija e avalie como de costume; ao concluir, só aquela tarefa é conferida e sai da lista de pendentes.",
+    description: "Na grade de Turmas, uma entrega pendente da Kodland abre em tela cheia no próprio NexusClass: enunciado com imagens à esquerda, entrega do aluno à direita e, no topo, Pontuação mínima, Pontuação máxima e Avaliar. Com o envio habilitado no servidor, a nota vai para a Kodland e só aquela tarefa é atualizada; sem ele, copie a correção.",
     href: "/classes?tab=activities", action: "Abrir turmas",
   },
   {
