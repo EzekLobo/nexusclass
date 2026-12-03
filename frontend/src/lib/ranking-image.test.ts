@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryLabel, rankEntries, rankingFileName, rankingImageHeight, rankingModules, rankingScope, shortStudentName } from "./ranking-image";
+import { deliveryLabel, rankEntries, type RankingEntry, rankingFileName, rankingImageHeight, rankingModules, rankingScope, shortStudentName } from "./ranking-image";
 
 describe("ranking image", () => {
   it("ordena por pontos e empata posições com a mesma pontuação", () => {
@@ -21,7 +21,7 @@ describe("ranking image", () => {
 });
 
 describe("ranking por módulo e entregas", () => {
-  const entries = [
+  const entries: RankingEntry[] = [
     { name: "Ana Souza", points: 900, modules: { M2: 100, M1: 800 }, deliveries: { all: { done: 8, total: 10 }, M2: { done: 1, total: 4 } } },
     { name: "Bia Lima", points: 500, modules: { M1: 200, M2: 300 }, deliveries: { all: { done: 10, total: 10 } } },
     { name: "Caio Reis", points: 300 },

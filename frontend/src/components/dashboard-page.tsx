@@ -48,6 +48,7 @@ import { generateRecurringOccurrences } from "@/lib/teaching-finance";
 import { pendingManualActivities } from "@/lib/manual-pedagogy";
 import type { ManualClass, ManualStudent } from "@/lib/manual-teaching";
 import { nextScheduleCallBoundary, safeScheduleCallUrl, type ScheduleCallLink } from "@/lib/schedule-call";
+import { liveAndNextLesson, startsInLabel } from "@/lib/next-lesson";
 import { addCalendarDays, calendarDay, DEFAULT_SYNC_TIME_ZONE, occurrenceKey, occurrenceTimes, syncTimeZone, zonedInstant } from "@/lib/sync-policy";
 import { subscribeSyncDataChanged } from "@/lib/sync-events";
 import { createStudentNotificationStore } from "@/lib/student-notification-store";
@@ -187,6 +188,12 @@ export function WeekSchedule({
     window.addEventListener("focus", resume);
     return () => { window.removeEventListener("focus", resume); if (timer !== null) window.clearTimeout(timer); };
   }, [scheduleNow, timeZone]);
+  // Minute clock for "Agora" and "Próxima aula"; the week itself only moves at midnight.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [scheduleInfoOpen, setScheduleInfoOpen] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<ScheduleEntry | null>(null);
   const [selectedCatalogLessonId, setSelectedCatalogLessonId] = useState("");
@@ -338,12 +345,22 @@ export function WeekSchedule({
       availability: true,
     });
   });
+  const lessonTimes = weekOffset === 0
+    ? entries.filter(entry => !entry.availability).map(entry => ({ id: entry.id, date: isoDate(days[entry.day]), start: entry.start, end: entry.end }))
+    : [];
+  const { live: liveId, next: nextLesson } = liveAndNextLesson(lessonTimes, clock, timeZone);
+  const liveEntry = liveId ? entries.find(entry => entry.id === liveId) : undefined;
+  const nextEntry = nextLesson ? entries.find(entry => entry.id === nextLesson.id) : undefined;
   return (
     <section className="panel weekly-schedule page-fill-panel" data-tour="dashboard-schedule" aria-busy={refreshing}>
       <div className="section-heading week-section-heading">
         <div className="week-heading-copy">
           <h2>Grade de horários</h2>
-
+          {weekOffset === 0 && <p className="week-next-lesson" role="status">
+            {liveEntry && <span className="week-next-live"><span className="week-live-dot" aria-hidden="true" />Agora: <strong>{liveEntry.title}</strong> até {liveEntry.end}</span>}
+            {nextEntry && nextLesson ? <span>Próxima aula: <strong>{nextEntry.title}</strong> · {startsInLabel(nextLesson.startsAt, clock, timeZone)}</span>
+              : !liveEntry && <span className="muted">Sem mais aulas nesta semana</span>}
+          </p>}
         </div>
         <p className="week-header-updated">
           {manualClasses.length > 0 && groups.length === 0 ? "Atualizadas ao salvar" : <>Última atualização: {scheduleLastUpdatedAt ? <time dateTime={scheduleLastUpdatedAt}>{new Intl.DateTimeFormat("pt-BR", { timeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(scheduleLastUpdatedAt))}</time> : "não registrada"}</>}
@@ -434,8 +451,10 @@ export function WeekSchedule({
               </header>
               {dayEntries.length ? (
                 dayEntries.map((entry) => {
-                  const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}`;
+                  const isLive = entry.id === liveId, isNext = entry.id === nextLesson?.id;
+                  const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}${isLive ? " is-live" : ""}${isNext ? " is-next" : ""}`;
                   const contents = <>
+                    {(isLive || isNext) && <small className="week-slot-badge">{isLive ? "Agora" : "Próxima"}</small>}
                     <time>{entry.start} – {entry.end}</time>
                     <strong>{entry.title}</strong>
                     {entry.detail && <span>{entry.detail}</span>}

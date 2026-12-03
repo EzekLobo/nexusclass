@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120304, date: "2026-12-03", title: "Próxima aula na grade",
+    description: "A grade de horários do Resumo destaca a aula em andamento e a próxima aula, com quanto tempo falta para começar.",
+    href: "/dashboard", action: "Abrir resumo",
+  },
+  {
     version: 2026120303, date: "2026-12-03", title: "Ranking por módulo e entregas",
     description: "Na imagem do ranking, escolha entre o ranking geral e o de um módulo, e mostre as atividades entregues de cada aluno, como 80% · 8/10.",
     href: "/classes", action: "Abrir turmas",
