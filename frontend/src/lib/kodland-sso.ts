@@ -2,7 +2,8 @@ export class KodlandLoginError extends Error {
   constructor(public readonly status: number) { super("Falha no login Kodland."); }
 }
 
-export async function loginKodland(username: string, password: string, signal?: AbortSignal) {
+/** Kodland SSO session; Learn needs both tokens to open a page already signed in. */
+export async function loginKodlandSession(username: string, password: string, signal?: AbortSignal) {
   const deadline = AbortSignal.timeout(8000);
   const response = await fetch("https://sso.production.kodland.org/login", {
     method: "POST", redirect: "error", cache: "no-store", credentials: "omit",
@@ -16,5 +17,9 @@ export async function loginKodland(username: string, password: string, signal?: 
   }
   const payload = await response.json();
   if (typeof payload?.access_token !== "string" || !payload.access_token) throw new KodlandLoginError(502);
-  return payload.access_token as string;
+  return { accessToken: payload.access_token as string, refreshToken: typeof payload.refresh_token === "string" ? payload.refresh_token : "" };
+}
+
+export async function loginKodland(username: string, password: string, signal?: AbortSignal) {
+  return (await loginKodlandSession(username, password, signal)).accessToken;
 }

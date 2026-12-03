@@ -11,9 +11,13 @@
   < 2 min; foco limitado a 1/min; backoff 1→30 min (`lib/kodland-backoff.ts`). Medição:
   `window.__nexusclassKodlandRequests` (`lib/kodland-request-meter.ts`).
 - Modal de correção Kodland (`components/kodland-correction-modal.tsx`, rota `/api/kodland/submission`
-  read/grade): sem iframe (armazenamento particionado), sem IA; envio só com
-  `KODLAND_CORRECTION_WRITE_ENABLED`; após "sent" aplica `applyKodlandTaskCorrected` localmente.
-  Não validado com conta real (leitura nem escrita).
+  open/status): iframe da página `learn.kodland.org/pt/task/{task}/check/{student}` com
+  `?token=&refresh_token=` (o middleware de auth do Learn adota e limpa da URL; sem refresh
+  token o Learn cai no login). Learn não envia X-Frame-Options/CSP. Ao concluir, `status`
+  lê só o progresso da aula e, se não pendente, `applyKodlandTaskCorrected` local.
+  Reconstrução própria (enunciado/nota) foi abandonada: quebrava o layout da Kodland.
+  Local sem `FIREBASE_SERVICE_ACCOUNT_JSON`: `authenticatedUid` cai na lookup REST.
+  Não validado com conta real.
 - Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
   esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
 
