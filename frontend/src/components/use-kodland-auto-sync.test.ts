@@ -173,37 +173,35 @@ describe("single Kodland scheduler integration", () => {
     expect(state.sync).toHaveBeenCalledTimes(2);
   });
 
-  it("loads profiles and lesson balances when entering the activities page", async () => {
+  it("loads activities without waiting for contacts or balances", async () => {
     state.students.mockResolvedValue({ items: [{ external_id: "student", status: "active", name: "Aluno", phone: "" }] });
     useKodlandAutoSync("account", false);
     window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "activities" }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["classroom", "profiles", "corrections"]);
+    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["classroom", "corrections"]);
     expect(state.sync).toHaveBeenLastCalledWith("test", "test", "corrections", expect.objectContaining({ followupScope: "activities" }));
     await vi.advanceTimersByTimeAsync(60000);
-    expect(state.sync.mock.calls.filter(call => call[2] === "profiles")).toHaveLength(1);
+    expect(state.sync.mock.calls.filter(call => call[2] === "profiles")).toHaveLength(0);
   });
-  it("loads responsible contacts before attendance, without periodic refresh", async () => {
+  it("loads attendance without requesting contacts", async () => {
     state.students.mockResolvedValue({ items: [{ external_id: "student", status: "active", name: "Aluno", phone: "" }] });
     useKodlandAutoSync("account", false);
     window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["profiles", "corrections"]);
+    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["corrections"]);
     await vi.advanceTimersByTimeAsync(60000);
-    expect(state.sync.mock.calls.filter(call => call[2] === "profiles")).toHaveLength(1);
+    expect(state.sync.mock.calls.filter(call => call[2] === "profiles")).toHaveLength(0);
   });
 
   it("updates attendance even when the contact and balance request fails", async () => {
     state.students.mockResolvedValue({ items: [{ external_id: "student", status: "active", name: "Aluno", phone: "" }] });
-    state.sync.mockRejectedValueOnce(new Error("balance unavailable"));
     useKodlandAutoSync("account", false);
     window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["profiles", "corrections"]);
+    expect(state.sync.mock.calls.map(call => call[2])).toEqual(["corrections"]);
     expect(state.sync).toHaveBeenLastCalledWith("test", "test", "corrections", expect.objectContaining({ followupScope: "attendance" }));
-    expect(state.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "error", message: expect.stringContaining("contatos ou saldos") }));
     await vi.advanceTimersByTimeAsync(60000);
-    expect(state.sync).toHaveBeenCalledTimes(2);
+    expect(state.sync).toHaveBeenCalledTimes(1);
   });
 
   it("skips attendance when no lesson happened since the last check, even on focus or re-entry", async () => {

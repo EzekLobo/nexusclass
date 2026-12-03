@@ -948,6 +948,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
   const [loading, setLoading] = useState(!demo && !cached);
   const [refreshingData, setRefreshingData] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncingContacts, setSyncingContacts] = useState(false);
   const [syncProgress, setSyncProgress] = useState("");
   const [freshnessNow, setFreshnessNow] = useState(0);
   const [storedManualActivities, setManualActivities] = useState<ManualActivity[]>(cached?.activities ?? []);
@@ -1086,6 +1087,28 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
     announce();
     return () => window.removeEventListener("nexusclass:kodland-page-request", announce);
   }, [demo, viewMode, viewPreferencesLoaded]);
+
+  async function syncMissingContacts() {
+    if (syncingContacts || demo) return;
+    const ids = [...new Set(attendanceStudents.filter(student => !student.hidden && isActiveKodlandStudent(student.status) && student.external_id && !/^\d{10,15}$/.test((student.phone ?? "").replace(/\D/g, ""))).map(student => student.external_id))];
+    if (!ids.length) { setNotice("Todos os alunos ativos já têm contato carregado."); return; }
+    setSyncingContacts(true); setError("");
+    try {
+      const credentials = await restoreKodlandCredentials();
+      if (!credentials) throw new Error("Salve o acesso à Kodland em Configurações antes de atualizar os contatos.");
+      let failures = 0;
+      for (let index = 0; index < ids.length; index += 5) {
+        setNotice(`Buscando contatos: ${Math.min(index + 5, ids.length)} de ${ids.length} alunos…`);
+        try {
+          await kodlandApi.sync(credentials.username.trim(), credentials.password, "profiles", { profileStudentIds: ids.slice(index, index + 5) });
+          const result = await kodlandApi.students();
+          setStudents(current => reuseSyncedRows(current, result.items));
+        } catch { failures += ids.slice(index, index + 5).length; }
+      }
+      setNotice(failures ? `Consulta concluída com ${failures} aluno(s) pendente(s). Tente atualizar os contatos novamente.` : "Consulta de contatos concluída. Números não informados pela Kodland continuam pendentes.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível consultar os contatos."); }
+    finally { setSyncingContacts(false); }
+  }
 
   async function syncCorrections() {
     if (syncing) return;
@@ -1408,6 +1431,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
           </div>
           <Button type="button" className="button-ghost symbol-action" aria-label={searchOpen ? "Fechar busca" : "Abrir busca"} title={searchOpen ? "Fechar e limpar busca" : "Buscar aluno, turma ou atividade"} aria-expanded={searchOpen} aria-controls="correction-search-field" onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }}>{searchOpen ? <X size={18} aria-hidden="true" /> : <Search size={18} aria-hidden="true" />}</Button>
           {kodlandEnabled && hasKodlandGroups && <Button className="button-ghost sync-icon-button" type="button" data-tour="corrections-sync" aria-label={viewMode === "attendance" ? "Atualizar presença" : "Atualizar correções"} title={syncing ? "Atualizando" : viewMode === "attendance" ? "Atualizar presença" : "Atualizar correções"} aria-busy={syncing} onClick={() => void syncCorrections()} disabled={syncing}><RefreshCw size={18} aria-hidden="true" className={syncing ? "sync-icon-spinning" : undefined} /></Button>}
+          {kodlandEnabled && hasKodlandGroups && !demo && <Button type="button" className="button-ghost" disabled={syncingContacts} aria-busy={syncingContacts} onClick={() => void syncMissingContacts()}><RefreshCw size={17} aria-hidden="true" className={syncingContacts ? "sync-icon-spinning" : undefined} />{syncingContacts ? "Atualizando contatos…" : "Atualizar contatos"}</Button>}
           {viewMode === "attendance" && <Button type="button" className="button-ghost symbol-action" aria-label="Legenda de presença" title="Legenda de presença" aria-haspopup="dialog" aria-expanded={legendOpen} onClick={() => setLegendOpen(true)}><Info size={18} aria-hidden="true" /></Button>}
         </div>
       </div>

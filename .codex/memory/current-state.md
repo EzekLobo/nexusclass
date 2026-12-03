@@ -1983,6 +1983,8 @@ e estilos privados, sem autenticação, telemetria ou chamadas de APIs na demo.
 - Verificado: typecheck e 2 regressões de identidade de tarefa passaram. Sem commit; alterações prévias e .env preservados. Próximo passo exige resposta autenticada oficial da tela de correção contendo enunciado/entrega e identificação de seu serviço de origem.
 ## Repetição individual de contatos Kodland — 03/12/2026
 
+- Turmas agora oferece `Atualizar contatos` na barra: seleciona somente alunos ativos visíveis com telefone ausente/inválido, deduplica IDs e consulta lotes de cinco, aplicando resultados sem ocultar a grade. Entrada em atividades/presença não consulta mais perfis antes de atualizar seu domínio. Tipos/lint e testes do auto-sync verificados localmente; publicação pendente.
+
 - Os modais de aluno e mensagem em Turmas/Acompanhamento ganharam `Atualizar contato`, que consulta somente o perfil aberto e informa quando a Kodland não possui telefone cadastrado.
 - Causa corrigida: falhas transitórias do endpoint de perfil eram convertidas em sucesso vazio e bloqueavam nova tentativa automática por até 6 h; agora a falha é propagada. A carteira de aulas é independente e sua indisponibilidade não descarta um contato já retornado.
 - Verificação focada: rota de profiles, orçamento de repetição, componente do modal, typecheck e lint. Validação autenticada em produção ainda pendente.

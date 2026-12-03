@@ -232,7 +232,8 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
             // Refresh the group next-lesson metadata without reimporting the timetable.
             if (requestedPage !== "attendance" && firstPass) await synchronize(credentials, "classroom");
             if (!owner() || pageRevision !== revision) return;
-            if (firstPass) await repairProfiles();
+            // Contacts have their own explicit action in Turmas; they must not
+            // delay the requested attendance/activity refresh for large rosters.
             if (!owner() || pageRevision !== revision) return;
             // Only groups whose data can have changed (agenda-aware TTL) are requested, a few per round.
             const [groups, lessons] = await readKodlandLocal(() => Promise.all([kodlandApi.groups(), kodlandApi.lessons()]), crypto.randomUUID(), "Turmas da página", 15000);
