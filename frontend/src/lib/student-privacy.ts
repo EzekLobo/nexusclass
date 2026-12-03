@@ -32,6 +32,7 @@ const KODLAND_STUDENT_FIELDS = [
   "student_phone",
   "status",
   "progress_summary",
+  "module_progress",
   "external_class_id",
   "external_class_name",
   "lesson_credits_remaining",

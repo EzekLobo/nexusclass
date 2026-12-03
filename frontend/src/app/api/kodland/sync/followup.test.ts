@@ -15,7 +15,7 @@ function mockProvider({ attendanceFails = false, rankingFails = false, invalidGr
     if (url.includes("get_teachers_groups")) return Response.json(invalidGroups ? { error: "unavailable" } : { results: [{ id: "g", title: "Python", course: { id: "course" }, archived: false }], next: repeatGroups ? "next" : null });
     if (url.includes("/lessons/")) return Response.json(url.includes("page=2") ? [] : timeline);
     if (url.includes("get_group_progress")) return Response.json({ lesson_tasks: [{ id: "t", title: "Projeto" }], students_progress: [{ student_id: "s", student_name: "Ana", tasks_data: [{ task_id: "t", task_status_key: taskStatus }] }] });
-    if (url.includes("get_students_main_data")) return attendanceFails || rankingFails ? Response.json({}, { status: 503 }) : Response.json([{ main_info: { student_id: "s", full_name: "Ana" }, progress_info: [{ module_current_grade: score, module_max_grade: 200 }], student_id: "s", student_name: "Ana", lesson_id: "l", lesson_date: "2026-10-31", status: "ABSENT" }]);
+    if (url.includes("get_students_main_data")) return attendanceFails || rankingFails ? Response.json({}, { status: 503 }) : Response.json([{ main_info: { student_id: "s", full_name: "Ana" }, progress_info: [{ module_number: 3, module_current_grade: score, module_max_grade: 200 }], student_id: "s", student_name: "Ana", lesson_id: "l", lesson_date: "2026-10-31", status: "ABSENT" }]);
     if (url.includes("attendance")) return attendanceFails ? Response.json({}, { status: 404 }) : Response.json([{ student_id: "s", student_name: "Ana", lesson_id: "l", lesson_date: "2026-10-31", status: "ABSENT" }]);
     throw new Error(`Unexpected endpoint: ${url}`);
   });
@@ -32,7 +32,7 @@ describe("consulta automática de acompanhamento", () => {
     expect(response.status).toBe(200);
     const after = await response.json();
     expect(after.task_progress).toMatchObject([{ state: "corrected" }]);
-    expect(after.ranking).toMatchObject([{ id: "kodland-student-s", progress_summary: "150/200" }]);
+    expect(after.ranking).toMatchObject([{ id: "kodland-student-s", progress_summary: "150/200", module_progress: "3:150/200" }]);
     expect(calls.findIndex(url => url.includes("get_students_main_data"))).toBeGreaterThan(calls.findIndex(url => url.includes("get_group_progress")));
   });
 

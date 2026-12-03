@@ -23,7 +23,7 @@ import { recordKodlandFailure, recordKodlandSuccess } from "@/lib/kodland-backof
 import { meterKodlandAvoided, meterKodlandRequest } from "@/lib/kodland-request-meter";
 import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House, Trophy } from "lucide-react";
 import { RankingExportModal, type RankingExportTarget } from "@/components/ranking-export";
-import type { RankingEntry } from "@/lib/ranking-image";
+import type { DeliveryCount, RankingEntry } from "@/lib/ranking-image";
 import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input, StatusBadge } from "@/components/ui";
 import { Modal } from "@/components/modal";
@@ -35,7 +35,7 @@ import type { ManualActivity } from "@/lib/manual-pedagogy";
 import type { ManualClass, ManualStudent } from "@/lib/manual-teaching";
 import { pendingManualActivities } from "@/lib/manual-pedagogy";
 import { restoreKodlandCredentials } from "@/lib/browser-credentials";
-import { activeStudentsRankedByPoints, kodlandStudentPoints, isActiveKodlandStudent } from "@/lib/student-ranking";
+import { activeStudentsRankedByPoints, kodlandModulePoints, kodlandStudentPoints, isActiveKodlandStudent } from "@/lib/student-ranking";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { ManualAttendanceGrid } from "@/components/manual-attendance-grid";
 import type { ManualAdapters } from "@/lib/manual-adapters";
@@ -332,8 +332,17 @@ export function compactActivitiesModel({
     }
   }
 
+  const lessonList = [...lessons];
+  const moduleCache = new Map<string, string>();
+  const moduleOf = (classId: string, lessonId: string, title = "") => {
+    const cacheKey = JSON.stringify([classId, lessonId, title]);
+    if (!moduleCache.has(cacheKey)) moduleCache.set(cacheKey, attendanceLessonParts({ external_class_id: classId, lesson_id: lessonId, lesson_title: title } as KodlandAttendance, lessonList).module);
+    return moduleCache.get(cacheKey)!;
+  };
+  type DeliveryState = { state: "done" | "unfinished" | "unknown"; student: string; module: string };
   const activityCompletionFor = (classKey: string) => {
-    const states = new Map<string, "done" | "unfinished" | "unknown">();
+    const states = new Map<string, DeliveryState>();
+    const setState = (key: string, value: DeliveryState) => { if (states.get(key)?.state !== "done") states.set(key, value); };
     const activeStudent = (classId: string, studentId: string) => {
       const student = students.find(item => item.external_class_id === classId && (item.external_id || item.id) === studentId);
       return !student || isActiveKodlandStudent(student.status);
@@ -346,41 +355,61 @@ export function compactActivitiesModel({
       if (`kodland:${progress.external_class_id}` !== classKey || !activeStudent(progress.external_class_id, progress.external_student_id)) continue;
       const key = taskKey(progress.external_class_id, progress.external_student_id, progress.lesson_id, progress.task_id);
       const state = ["submitted", "corrected", "delivered"].includes(progress.state) ? "done" : progress.state === "unknown" ? "unknown" : "unfinished";
+      const lesson = lessonList.find(item => item.external_class_id === progress.external_class_id && (item.id === progress.lesson_id || item.source_lesson_id === progress.lesson_id));
       // Duplicate snapshots represent one student task. Keep confirmed completion.
-      if (states.get(key) !== "done") states.set(key, state);
+      setState(key, { state, student: progress.external_student_id, module: moduleOf(progress.external_class_id, lesson?.id || progress.lesson_id, lesson?.title) });
     }
     for (const review of reviews) {
       if (`kodland:${review.external_class_id || review.external_class_name || "unknown"}` !== classKey || !activeStudent(review.external_class_id, review.external_student_id)) continue;
       const lesson = lessonForReview(review, [...lessons]);
       const key = taskKey(review.external_class_id, review.external_student_id || review.student_name || review.id, lesson?.id || review.lesson_id, review.task_id || `${review.task_number}:${review.task_title}`);
       // Legacy queue entries confirm submission only when task progress is absent.
-      if (!states.has(key)) states.set(key, "done");
+      if (!states.has(key)) states.set(key, { state: "done", student: review.external_student_id || review.student_name || review.id, module: compactKodlandLessonLabel(review, lessonList).match(/^M\d+/)?.[0] ?? "" });
     }
     for (const activity of manualActivities) {
       if (`manual:${activity.class_id}` !== classKey || !manualStudentsById.get(activity.student_id)?.active) continue;
       const key = JSON.stringify([activity.student_id, activity.occurrence_id, activity.title.trim().toLocaleLowerCase("pt-BR")]);
       const done = ["submitted", "corrected", "completed"].includes(activity.status) || pendingManualActivities([activity]).length > 0;
-      if (states.get(key) !== "done") states.set(key, done ? "done" : "unfinished");
+      setState(key, { state: done ? "done" : "unfinished", student: activity.student_id, module: manualOccurrences.find(item => item.id === activity.occurrence_id)?.course_code.match(/^M\d+/)?.[0] ?? "" });
     }
-    const done = [...states.values()].filter(state => state === "done").length;
-    const unknown = [...states.values()].filter(state => state === "unknown").length;
-    return { done, total: states.size, unknown, percent: states.size && unknown < states.size ? Math.round(done * 100 / states.size) : null };
+    const values = [...states.values()];
+    const done = values.filter(item => item.state === "done").length;
+    const unknown = values.filter(item => item.state === "unknown").length;
+    // Per student, overall ("all") and per module; unknown states are left out of both counts.
+    const byStudent = new Map<string, Record<string, DeliveryCount>>();
+    for (const item of values) {
+      if (item.state === "unknown") continue;
+      const counts = byStudent.get(item.student) ?? {};
+      for (const scope of item.module ? ["all", item.module] : ["all"]) {
+        const count = counts[scope] ?? { done: 0, total: 0 };
+        counts[scope] = { done: count.done + (item.state === "done" ? 1 : 0), total: count.total + 1 };
+      }
+      byStudent.set(item.student, counts);
+    }
+    return { done, total: states.size, unknown, percent: states.size && unknown < states.size ? Math.round(done * 100 / states.size) : null, byStudent };
   };
 
-  return [...drafts.values()].map((draft) => ({
+  return [...drafts.values()].map((draft) => {
+    const { byStudent, ...activityCompletion } = activityCompletionFor(draft.key);
+    return {
     key: draft.key,
     name: draft.name,
-    activityCompletion: activityCompletionFor(draft.key),
+    activityCompletion,
     courseName: draft.courseName,
     completedLessons: draft.completedLessons,
     totalLessons: draft.totalLessons,
     currentLessonNumber: draft.currentLessonNumber,
     completionPercent: draft.totalLessons && draft.currentLessonNumber != null ? Math.round(draft.currentLessonNumber * 100 / draft.totalLessons) : null,
-    ranking: [...draft.rows.values()].filter(row => row.rank != null).map(row => ({ name: row.name, points: row.points ?? 0 })),
+    ranking: [...draft.rows.values()].filter(row => row.rank != null).map(row => {
+      const modules = kodlandModulePoints(row.student?.module_progress);
+      const deliveries = byStudent.get(row.key);
+      return { name: row.name, points: row.points ?? 0, ...(Object.keys(modules).length ? { modules } : {}), ...(deliveries ? { deliveries } : {}) };
+    }),
     pendingCount: [...draft.rows.values()].reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0),
     columns: [...draft.columns.values()].sort((first, second) => first.sortKey.localeCompare(second.sortKey, "pt-BR")),
     rows: [...draft.rows.values()].filter(row => !pendingOnly || Object.keys(row.cells).length > 0).sort((first, second) => (first.rank ?? Infinity) - (second.rank ?? Infinity) || first.name.localeCompare(second.name, "pt-BR")),
-  })).filter(item => !pendingOnly || item.rows.length > 0).sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
+  };
+  }).filter(item => !pendingOnly || item.rows.length > 0).sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
 }
 
 /** Filters the finished class model so every source follows the same search rules. */

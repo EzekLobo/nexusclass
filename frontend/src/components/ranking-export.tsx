@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Copy, Download, Share2 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
-import { rankingFileName, renderRankingImage, type RankingEntry } from "@/lib/ranking-image";
+import { rankingFileName, rankingModules, renderRankingImage, type RankingEntry } from "@/lib/ranking-image";
 
 export type RankingExportTarget = { className: string; courseName?: string; entries: RankingEntry[] };
 
@@ -12,6 +12,12 @@ export function RankingExportModal({ target, onClose }: { target: RankingExportT
   const [image, setImage] = useState<{ blob: Blob; url: string; file: File } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [module, setModule] = useState("");
+  const [showDeliveries, setShowDeliveries] = useState(true);
+  const modules = target ? rankingModules(target.entries) : [];
+  const hasDeliveries = Boolean(target?.entries.some(entry => entry.deliveries));
+  // A module chosen for another class falls back to the general ranking.
+  const scope = modules.includes(module) ? module : "";
 
   useEffect(() => {
     if (!target) return;
@@ -19,13 +25,13 @@ export function RankingExportModal({ target, onClose }: { target: RankingExportT
     let url = "";
     const date = new Date();
     const fontFamily = typeof document === "undefined" ? undefined : getComputedStyle(document.body).fontFamily || undefined;
-    renderRankingImage({ ...target, date }, fontFamily).then(blob => {
+    renderRankingImage({ ...target, date, module: scope || undefined, showDeliveries }, fontFamily).then(blob => {
       if (!active) return;
       url = URL.createObjectURL(blob);
-      setImage({ blob, url, file: new File([blob], rankingFileName(target.className, date), { type: "image/png" }) });
+      setImage({ blob, url, file: new File([blob], rankingFileName(target.className, date, scope || undefined), { type: "image/png" }) });
     }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Não foi possível gerar a imagem."); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); setImage(null); setError(""); setNotice(""); };
-  }, [target]);
+  }, [target, scope, showDeliveries]);
 
   const canShare = Boolean(image && typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }));
   const canCopy = typeof window !== "undefined" && "ClipboardItem" in window && Boolean(navigator.clipboard?.write);
@@ -52,9 +58,21 @@ export function RankingExportModal({ target, onClose }: { target: RankingExportT
     <div className="ranking-export">
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
+      {(modules.length > 0 || hasDeliveries) && <div className="ranking-export-options">
+        {modules.length > 0 && <label className="field ranking-export-scope">Ranking
+          <select className="input" value={scope} onChange={event => setModule(event.target.value)}>
+            <option value="">Geral (todos os módulos)</option>
+            {modules.map(item => <option key={item} value={item}>Módulo {item.replace(/\D/g, "")}</option>)}
+          </select>
+        </label>}
+        {hasDeliveries && <label className="ranking-export-toggle">
+          <input type="checkbox" checked={showDeliveries} onChange={event => setShowDeliveries(event.target.checked)} />
+          Mostrar atividades entregues de cada aluno (ex.: 80% · 8/10)
+        </label>}
+      </div>}
       {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, nothing to optimize */}
       {image ? <img className="ranking-export-preview" src={image.url} alt={`Ranking da turma ${target?.className ?? ""} com ${target?.entries.length ?? 0} alunos ativos`} /> : !error && <p className="muted" role="status">Gerando imagem…</p>}
-      <p className="muted ranking-export-help">Mostra só alunos ativos, com primeiro e último nome e a pontuação atual.</p>
+      <p className="muted ranking-export-help">Mostra só alunos ativos, com primeiro e último nome e a pontuação {scope ? `do módulo ${scope.replace(/\D/g, "")}` : "atual"}.</p>
       <div className="form-actions ranking-export-actions">
         {canCopy && <Button type="button" className="button-ghost" disabled={!image} onClick={() => void copy()}><Copy size={17} aria-hidden="true" /> Copiar</Button>}
         <Button type="button" className={canShare ? "button-ghost" : undefined} disabled={!image} onClick={download}><Download size={17} aria-hidden="true" /> Baixar imagem</Button>

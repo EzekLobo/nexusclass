@@ -2809,6 +2809,10 @@ summary:focus-visible {
 .sync-progress-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .875rem; min-height: 20px; }
 .sync-progress-line svg { flex: none; }
 .ranking-export { display: grid; gap: 12px; }
+.ranking-export-options { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; }
+.ranking-export-scope { min-width: 220px; margin: 0; }
+.ranking-export-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: .9rem; cursor: pointer; }
+.ranking-export-toggle input { width: 20px; height: 20px; accent-color: #8b6cff; }
 .ranking-export-preview { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 16px; border: 1px solid var(--border, #27446b); background: #06101f; }
 .ranking-export-help { margin: 0; font-size: .875rem; }
 .ranking-export-actions { flex-wrap: wrap; }

@@ -1,7 +1,32 @@
 /** Ranking of a class's active students, rendered as a shareable PNG (no external dependency). */
-export type RankingEntry = { name: string; points: number };
-export type RankedEntry = RankingEntry & { position: number; displayName: string };
-export type RankingImageInput = { className: string; courseName?: string; entries: RankingEntry[]; date?: Date };
+export type DeliveryCount = { done: number; total: number };
+/** `modules` and `deliveries` are keyed `M5`; `deliveries.all` covers every module. */
+export type RankingEntry = { name: string; points: number; modules?: Record<string, number>; deliveries?: Record<string, DeliveryCount> };
+export type RankedEntry = RankingEntry & { position: number; displayName: string; delivery?: DeliveryCount };
+/** `module` ranks by that module's points; `showDeliveries` adds "80% · 8/10" under each name. */
+export type RankingImageInput = { className: string; courseName?: string; entries: RankingEntry[]; date?: Date; module?: string; showDeliveries?: boolean };
+
+const moduleNumber = (module: string) => Number(module.replace(/\D/g, "")) || 0;
+
+/** Modules that have points for at least one student, in course order. */
+export function rankingModules(entries: readonly RankingEntry[]): string[] {
+  return [...new Set(entries.flatMap(entry => Object.keys(entry.modules ?? {})))].sort((a, b) => moduleNumber(a) - moduleNumber(b));
+}
+
+/** Entries for the chosen scope: module points (0 when absent) and the matching delivery count. */
+export function rankingScope(entries: readonly RankingEntry[], module?: string): (RankingEntry & { delivery?: DeliveryCount })[] {
+  return entries.map(entry => ({
+    ...entry,
+    points: module ? entry.modules?.[module] ?? 0 : entry.points,
+    delivery: entry.deliveries?.[module || "all"],
+  }));
+}
+
+/** "80% · 8/10"; null when the student has no tracked activity in the scope. */
+export function deliveryLabel(delivery: DeliveryCount | undefined): string | null {
+  if (!delivery || delivery.total <= 0) return null;
+  return `${Math.round(delivery.done * 100 / delivery.total)}% · ${delivery.done}/${delivery.total}`;
+}
 
 /** First and last name only: readable in a group chat and avoids exposing full names. */
 export function shortStudentName(name: string): string {
@@ -11,7 +36,7 @@ export function shortStudentName(name: string): string {
 }
 
 /** Competition ranking: equal points share a position (1, 2, 2, 4). */
-export function rankEntries(entries: readonly RankingEntry[]): RankedEntry[] {
+export function rankEntries(entries: readonly (RankingEntry & { delivery?: DeliveryCount })[]): RankedEntry[] {
   const sorted = [...entries].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
   let position = 0;
   return sorted.map((entry, index) => {
@@ -20,10 +45,10 @@ export function rankEntries(entries: readonly RankingEntry[]): RankedEntry[] {
   });
 }
 
-export function rankingFileName(className: string, date = new Date()): string {
+export function rankingFileName(className: string, date = new Date(), module?: string): string {
   const slug = className.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "turma";
   const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return `ranking-${slug}-${day}.png`;
+  return `ranking-${slug}${module ? `-${module.toLowerCase()}` : ""}-${day}.png`;
 }
 
 const WIDTH = 1080;
@@ -60,7 +85,8 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, wi
 
 /** Draws the ranking into the given canvas, resizing it. */
 export function drawRankingImage(canvas: HTMLCanvasElement, input: RankingImageInput, fontFamily = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"): void {
-  const ranked = rankEntries(input.entries);
+  const ranked = rankEntries(rankingScope(input.entries, input.module));
+  const showDeliveries = Boolean(input.showDeliveries);
   const height = rankingImageHeight(ranked.length);
   canvas.width = WIDTH;
   canvas.height = height;
@@ -83,7 +109,7 @@ export function drawRankingImage(canvas: HTMLCanvasElement, input: RankingImageI
   context.textBaseline = "alphabetic";
   context.fillStyle = "#a99bff";
   context.font = font(700, 30);
-  context.fillText("🏆  RANKING DA TURMA", PADDING, 118);
+  context.fillText(input.module ? `🏆  RANKING DO MÓDULO ${moduleNumber(input.module)}` : "🏆  RANKING DA TURMA", PADDING, 118);
   context.fillStyle = "#ffffff";
   context.font = font(800, 64);
   context.fillText(fitText(context, input.className, WIDTH - PADDING * 2), PADDING, 200);
@@ -130,7 +156,14 @@ export function drawRankingImage(canvas: HTMLCanvasElement, input: RankingImageI
     context.textAlign = "left";
     context.fillStyle = "#ffffff";
     context.font = font(medal ? 800 : 600, 36);
-    context.fillText(fitText(context, entry.displayName, WIDTH - PADDING * 2 - 140 - pointsWidth - 64), PADDING + 112, centerY + 1);
+    const nameWidth = WIDTH - PADDING * 2 - 140 - pointsWidth - 64;
+    const delivery = showDeliveries ? deliveryLabel(entry.delivery) : null;
+    context.fillText(fitText(context, entry.displayName, nameWidth), PADDING + 112, delivery ? centerY - 15 : centerY + 1);
+    if (delivery) {
+      context.fillStyle = "#9db4d5";
+      context.font = font(600, 24);
+      context.fillText(fitText(context, `Atividades entregues: ${delivery}`, nameWidth), PADDING + 112, centerY + 23);
+    }
     context.textBaseline = "alphabetic";
   });
 

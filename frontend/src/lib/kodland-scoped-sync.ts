@@ -21,7 +21,7 @@ export type KodlandScopedPayload = {
   scoped: KodlandScopedResult;
   reviews?: KodlandReview[]; task_progress?: KodlandTaskProgress[];
   attendance?: KodlandAttendance[]; extra_lessons?: KodlandExtraLesson[];
-  ranking?: Array<{ id: string; external_class_id: string; progress_summary: string }>;
+  ranking?: Array<{ id: string; external_class_id: string; progress_summary: string; module_progress?: string }>;
   review_group_ids?: string[];
 };
 export function scopedOccurrence(item: KodlandScopedOccurrence): SyncOccurrence {

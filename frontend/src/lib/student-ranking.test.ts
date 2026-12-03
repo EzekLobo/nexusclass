@@ -3,6 +3,8 @@ import type { KodlandStudent } from "@/lib/api";
 import {
   activeStudentsRankedByPoints,
   kodlandStudentPoints,
+  formatKodlandModuleProgress,
+  kodlandModulePoints,
 } from "@/lib/student-ranking";
 
 const student = (
@@ -61,5 +63,18 @@ describe("activeStudentsRankedByPoints", () => {
     expect(kodlandStudentPoints("Progresso 1.763/6.031")).toBe(1763);
     expect(kodlandStudentPoints("")).toBe(0);
     expect(kodlandStudentPoints("sem progresso")).toBe(0);
+  });
+});
+
+describe("pontos por módulo", () => {
+  it("soma por módulo, em ordem, e lê de volta como M5", () => {
+    const value = formatKodlandModuleProgress([{ module: "6", current: 40, max: 200 }, { module: "5", current: 100, max: 200 }, { module: "5", current: 20, max: 0 }, { module: "", current: 9, max: 9 }]);
+    expect(value).toBe("5:120/200;6:40/200");
+    expect(kodlandModulePoints(value)).toEqual({ M5: 120, M6: 40 });
+  });
+  it("ignora valores fora do formato", () => {
+    expect(kodlandModulePoints("5:abc")).toEqual({});
+    expect(kodlandModulePoints(undefined)).toEqual({});
+    expect(formatKodlandModuleProgress([])).toBe("");
   });
 });

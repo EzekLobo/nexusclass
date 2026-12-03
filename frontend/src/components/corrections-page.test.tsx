@@ -376,3 +376,17 @@ describe("falta na grade de presença", () => {
     expect(css).toMatch(/\.attendance-justify-link \{[^}]*position: absolute/);
   });
 });
+
+describe("ranking por módulo e entregas no modelo compacto", () => {
+  it("leva pontos por módulo e entregas de cada aluno, geral e por módulo", () => {
+    const progress = (id: string, studentId: string, lessonId: string, state: "delivered" | "missing" | "unknown") => ({ id, external_class_id: "kodland-1", external_student_id: studentId, lesson_id: lessonId, task_id: id, task_title: "Atividade", state });
+    const model = compactActivitiesModel({
+      reviews: [], manualActivities: [], groups: [group()],
+      lessons: [lesson({ id: "l1", module_number: "M1", lesson_number: 1, course_index: 1, title: "M1.L1 Início" }), lesson({ id: "l2", module_number: "M2", lesson_number: 1, course_index: 5, title: "M2.L1 Laços" })],
+      students: [student({ id: "s1", external_id: "e1", name: "Ana", progress_summary: "300 / 1000", module_progress: "1:200/500;2:100/500" })],
+      taskProgress: [progress("t1", "e1", "l1", "delivered"), progress("t2", "e1", "l1", "missing"), progress("t3", "e1", "l2", "delivered"), progress("t4", "e1", "l2", "unknown")],
+      manualClasses: [], manualStudents: [], manualCourseNames: {}, attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
+    });
+    expect(model[0]?.ranking).toEqual([{ name: "Ana", points: 300, modules: { M1: 200, M2: 100 }, deliveries: { all: { done: 2, total: 3 }, M1: { done: 1, total: 2 }, M2: { done: 1, total: 1 } } }]);
+  });
+});

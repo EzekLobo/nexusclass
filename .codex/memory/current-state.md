@@ -11,6 +11,11 @@
   < 2 min; foco limitado a 1/min; backoff 1→30 min (`lib/kodland-backoff.ts`). Medição:
   `window.__nexusclassKodlandRequests` (`lib/kodland-request-meter.ts`).
 - Próximo pedido: modal próprio de correção (sem iframe) atualizando só a tarefa corrigida.
+- Ranking: troféu ao lado dos indicadores da turma. Sync grava `module_progress`
+  (`5:120/200;6:40/200`, de `progress_info[].module_number`) em `kodland_students`;
+  `compactActivitiesModel` leva `modules` e `deliveries` (geral `all` e por `Mx`, sem estados
+  unknown) em cada entrada. Exportação escolhe módulo e mostra "80% · 8/10". Alunos antigos
+  só ganham módulos após a próxima sincronização de ranking.
 - Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
   esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
 

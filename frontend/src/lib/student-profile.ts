@@ -69,6 +69,7 @@ export function studentProfileUpdates(previous: Array<Record<string, unknown> & 
       phone: stringValue(profile.phone) || saved.phone,
       status: stringValue(profile.status) || saved.status,
       progress_summary: stringValue(profile.progress_summary) || saved.progress_summary,
+      ...(stringValue(profile.module_progress) || saved.module_progress ? { module_progress: stringValue(profile.module_progress) || saved.module_progress } : {}),
       ...studentLessonCreditsPatch(profile, saved),
     }];
   });

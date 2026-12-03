@@ -1,3 +1,4 @@
+import { formatKodlandModuleProgress } from "@/lib/student-ranking";
 import type { ActivityWindow } from "@/lib/automatic-refresh-cache";
 import { callFromNearest, classroomUrl, extraReportOutcome, scopedOccurrence, scopedOccurrenceKey, type KodlandScopedRequest, type KodlandScopedPayload, type KodlandScopedOccurrence } from "@/lib/kodland-scoped-sync";
 import { calendarDay, occurrenceTimes, weekBounds } from "@/lib/sync-policy";
@@ -71,6 +72,7 @@ type Student = {
   phone: string;
   status: string;
   progress_summary: string;
+  module_progress?: string;
   external_class_id: string;
   external_class_name: string;
 };
@@ -798,6 +800,10 @@ function studentsFromPayload(payload: unknown, group: Group): Student[] {
       (sum, item) => sum + number(record(item).module_max_grade),
       0,
     );
+    const moduleProgress = formatKodlandModuleProgress(progress.map((value) => {
+      const row = record(value);
+      return { module: text(row.module_number), current: number(row.module_current_grade), max: number(row.module_max_grade) };
+    }));
     return [
       {
         id: `kodland-student-${externalId}`,
@@ -806,6 +812,7 @@ function studentsFromPayload(payload: unknown, group: Group): Student[] {
         phone: parseStudentContact(info).phone,
         status: text(info.status),
         progress_summary: max ? `${current}/${max}` : "",
+        ...(moduleProgress ? { module_progress: moduleProgress } : {}),
         external_class_id: group.external_id,
         external_class_name: group.title,
       },
@@ -1807,7 +1814,7 @@ export function attachAttendanceSchedule(items: Attendance[], lessons: KodlandLe
 const validListPayload = (value: unknown) => Array.isArray(value) || ["results", "items", "data", "students", "events", "schedule", "timetable"].some(key => Array.isArray(record(value)[key]));
 function rankingPatches(payload: unknown, group: Group) {
   if (!validListPayload(payload)) throw new SyncFailure("kodland_unavailable", 502);
-  return studentsFromPayload(payload, group).filter(item => item.progress_summary).map(item => ({ id: item.id, external_class_id: item.external_class_id, progress_summary: item.progress_summary }));
+  return studentsFromPayload(payload, group).filter(item => item.progress_summary).map(item => ({ id: item.id, external_class_id: item.external_class_id, progress_summary: item.progress_summary, ...(item.module_progress ? { module_progress: item.module_progress } : {}) }));
 }
 async function scopedZoom(path: string): Promise<unknown> {
   const response = await fetchKodland(zoomServiceApi + path, { headers: { "api-key": zoomServicePublicKey }, cache: "no-store" });

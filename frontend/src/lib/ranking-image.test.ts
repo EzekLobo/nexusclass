@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankEntries, rankingFileName, rankingImageHeight, shortStudentName } from "./ranking-image";
+import { deliveryLabel, rankEntries, rankingFileName, rankingImageHeight, rankingModules, rankingScope, shortStudentName } from "./ranking-image";
 
 describe("ranking image", () => {
   it("ordena por pontos e empata posições com a mesma pontuação", () => {
@@ -17,5 +17,27 @@ describe("ranking image", () => {
   it("cresce a altura conforme o número de alunos", () => {
     expect(rankingImageHeight(10)).toBeGreaterThan(rankingImageHeight(3));
     expect(rankingImageHeight(0)).toBe(rankingImageHeight(1));
+  });
+});
+
+describe("ranking por módulo e entregas", () => {
+  const entries = [
+    { name: "Ana Souza", points: 900, modules: { M2: 100, M1: 800 }, deliveries: { all: { done: 8, total: 10 }, M2: { done: 1, total: 4 } } },
+    { name: "Bia Lima", points: 500, modules: { M1: 200, M2: 300 }, deliveries: { all: { done: 10, total: 10 } } },
+    { name: "Caio Reis", points: 300 },
+  ];
+  it("lista os módulos em ordem e reordena pelos pontos do módulo", () => {
+    expect(rankingModules(entries)).toEqual(["M1", "M2"]);
+    expect(rankEntries(rankingScope(entries, "M2")).map(item => [item.displayName, item.points, item.position])).toEqual([["Bia Lima", 300, 1], ["Ana Souza", 100, 2], ["Caio Reis", 0, 3]]);
+  });
+  it("mostra porcentagem e fração das entregas do recorte escolhido", () => {
+    const [ana] = rankingScope(entries, "M2");
+    expect(deliveryLabel(ana.delivery)).toBe("25% · 1/4");
+    expect(deliveryLabel(rankingScope(entries)[0].delivery)).toBe("80% · 8/10");
+    expect(deliveryLabel(rankingScope(entries, "M2")[1].delivery)).toBeNull();
+    expect(deliveryLabel({ done: 0, total: 0 })).toBeNull();
+  });
+  it("inclui o módulo no nome do arquivo", () => {
+    expect(rankingFileName("Turma", new Date(2026, 11, 3), "M2")).toBe("ranking-turma-m2-2026-12-03.png");
   });
 });

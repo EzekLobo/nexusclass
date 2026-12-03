@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120303, date: "2026-12-03", title: "Ranking por módulo e entregas",
+    description: "Na imagem do ranking, escolha entre o ranking geral e o de um módulo, e mostre as atividades entregues de cada aluno, como 80% · 8/10.",
+    href: "/classes", action: "Abrir turmas",
+  },
+  {
     version: 2026120302, date: "2026-12-03", title: "Ranking da turma em imagem",
     description: "No troféu ao lado dos indicadores de cada turma, Exportar ranking gera uma imagem com os alunos ativos, primeiro e último nome e pontuação, pronta para copiar, baixar ou compartilhar no grupo da turma.",
     href: "/classes?tab=activities", action: "Abrir turmas",

@@ -1,3 +1,4 @@
+import { KODLAND_MODULE_PROGRESS } from "@/lib/student-ranking";
 import { syncedCollectionsChanged } from "./synced-collections";
 import { manualGradingFields, manualGradingForEdit, type ManualGradingFields } from "./manual-grading";
 import { AccountReadCache } from "./account-read-cache";
@@ -287,6 +288,8 @@ export type KodlandStudent = {
   student_phone?: string;
   status: string;
   progress_summary: string;
+  /** Points per module, `5:120/200;6:40/200`; absent on older snapshots. */
+  module_progress?: string;
   /** @deprecated Legacy snapshots may contain this field; new records omit it. */
   profile_url?: string;
   external_class_id: string;
@@ -2953,7 +2956,7 @@ async function persistKodlandBrowserSnapshot(uid: string, snapshot: KodlandSnaps
         state.collections.kodland_students = collection("kodland_students").map(student => {
           const incoming = ranking.get(student.id);
           return incoming && incoming.external_class_id === student.external_class_id
-            ? { ...student, progress_summary: incoming.progress_summary }
+            ? { ...student, progress_summary: incoming.progress_summary, ...(incoming.module_progress && KODLAND_MODULE_PROGRESS.test(incoming.module_progress) ? { module_progress: incoming.module_progress } : {}) }
             : student;
         });
         ids.forEach(id => { state.groupCompletedAt[id] = stamp; });
