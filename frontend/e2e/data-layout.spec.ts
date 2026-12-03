@@ -6,8 +6,8 @@ for (const width of [320, 390, 1440]) {
     const privateRequests: string[] = [];
     page.on("request", request => { if (/firestore.googleapis|identitytoolkit|\/api\/kodland/.test(request.url())) privateRequests.push(request.url()); });
     await page.goto("/demo#settings");
-    await page.getByRole("tab", { name: "Dados e backup", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Dados e backup", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Integrações e dados", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Kodland", exact: true })).toBeVisible();
     const backup = page.getByRole("region", { name: "Backup completo" });
     const csv = page.getByRole("region", { name: "Planilhas CSV" });
     await expect(backup).toBeVisible();

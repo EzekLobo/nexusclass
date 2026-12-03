@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Hash } from "lucide-react";
 import { Button } from "@/components/ui";
 import { createSlackSettingsAdapter, type SlackSettingsAdapter } from "@/lib/slack-client";
 import { SLACK_CONTEXT_LIMITATION, type SlackChannel, type SlackStatus } from "@/lib/slack-contract";
@@ -53,10 +54,8 @@ function SlackSettingsContent({ adapter: customAdapter, demo = false, ownerUid =
       setCursor(result.nextCursor); setLoaded(true);
     });
   }
-  return <section className={`panel ${styles.panel}`} aria-labelledby="slack-settings-title" aria-busy={busy}>
-    <h2 id="slack-settings-title">Slack</h2>
-    <p>Conecte sua conta e escolha até cinco canais para fornecer contexto ao assistente. A consulta inclui mensagens e respostas em threads, dentro dos limites informados.</p>
-    <p className="muted">A autorização permite leitura dos canais acessíveis à sua conta. O NexusClass consulta somente os canais que você selecionar abaixo.</p>
+  return <section className={`panel settings-section settings-card ${styles.panel}`} aria-labelledby="slack-settings-title" aria-busy={busy}>
+    <div className="settings-section-heading"><span className="settings-section-icon"><Hash size={19} aria-hidden="true" /></span><div><h3 id="slack-settings-title">Slack</h3><p>Até cinco canais dão contexto ao assistente, incluindo respostas em threads. O NexusClass lê somente os canais que você selecionar.</p></div></div>
     {demo && <p role="status">A conexão Slack está disponível na conta autenticada. Esta demonstração usa dados locais.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useStudentNotifications } from "./student-notifications";
 import { ActivityMessageEditor } from "./activity-message-editor";
+import { MessageCircle } from "lucide-react";
 import { Button } from "./ui";
 import { DEFAULT_ABSENCE_MESSAGE } from "@/lib/manual-operations";
 import { validateActivityMessageTemplate, type NotificationSettings } from "@/lib/student-notification-rules";
@@ -32,11 +33,12 @@ function MessageSettingsForm({ absence, onAbsenceChange, saveAbsence, settings, 
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar as mensagens."); }
     finally { setBusy(false); }
   }
-  return <form className="settings-form" onSubmit={event => { event.preventDefault(); void save(); }}><fieldset className="settings-fieldset" disabled={busy}>
-    <section className="panel settings-section"><h3>Mensagem de ausência</h3><label className="field">Modelo da mensagem de ausência<textarea className="input" rows={5} required value={absence} onChange={event => onAbsenceChange(event.target.value)} /></label><div className="settings-message-help"><span>Variáveis disponíveis</span>{["primeiro_nome", "codigo_aula", "data", "link_gravacao", "gravacao"].map(key => <code key={key}>{`{${key}}`}</code>)}</div><Button type="button" className="button-ghost button-small" onClick={() => onAbsenceChange(DEFAULT_ABSENCE_MESSAGE)}>Restaurar padrão de ausência</Button></section>
-    <section className="panel settings-section"><h3>Atividades pendentes</h3><ActivityMessageEditor value={activity} onChange={setActivity} /></section>
-    <section className="panel settings-section"><h3>Boas-vindas</h3><ActivityMessageEditor label="Mensagem de boas-vindas" value={welcome} onChange={setWelcome} defaultValue={DEFAULT_WELCOME_MESSAGE} examples={WELCOME_EXAMPLES} /><p className="muted">O atalho junto ao aluno permite revisar a mensagem antes de abrir a conversa do responsável. Envie a mensagem e salve o contato no WhatsApp para adicioná-lo ao grupo.</p></section>
-    {error && <p className="form-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    <div className="settings-save-bar"><span>Modelos usados nas conversas com os responsáveis.</span><Button type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar mensagens"}</Button></div>
+  return <form className="panel settings-section settings-card" aria-labelledby="message-settings-title" onSubmit={event => { event.preventDefault(); void save(); }}><fieldset className="settings-fieldset settings-card-body" disabled={busy}>
+    <div className="settings-section-heading"><span className="settings-section-icon"><MessageCircle size={19} aria-hidden="true" /></span><div><h3 id="message-settings-title">Modelos de mensagem</h3><p>Textos usados nas conversas com os responsáveis.</p></div></div>
+    <div className="settings-subsection"><h4>Ausência</h4><label className="field">Modelo da mensagem de ausência<textarea className="input" rows={5} required value={absence} onChange={event => onAbsenceChange(event.target.value)} /></label><div className="settings-message-help"><span>Variáveis disponíveis</span>{["primeiro_nome", "codigo_aula", "data", "link_gravacao", "gravacao"].map(key => <code key={key}>{`{${key}}`}</code>)}</div><Button type="button" className="button-ghost button-small" onClick={() => onAbsenceChange(DEFAULT_ABSENCE_MESSAGE)}>Restaurar padrão de ausência</Button></div>
+    <div className="settings-subsection"><h4>Atividades pendentes</h4><ActivityMessageEditor value={activity} onChange={setActivity} /></div>
+    <div className="settings-subsection"><h4>Boas-vindas</h4><ActivityMessageEditor label="Mensagem de boas-vindas" value={welcome} onChange={setWelcome} defaultValue={DEFAULT_WELCOME_MESSAGE} examples={WELCOME_EXAMPLES} /><p className="muted">O atalho junto ao aluno abre a conversa do responsável com esta mensagem para você revisar. Depois, salve o contato no WhatsApp para adicioná-lo ao grupo.</p></div>
+    {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="notice" role="status">{notice}</p>}
+    <div className="settings-card-footer"><span>Vale para as próximas mensagens.</span><Button type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar mensagens"}</Button></div>
   </fieldset></form>;
 }

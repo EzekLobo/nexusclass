@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120310, date: "2026-12-03", title: "Configurações em quatro grupos",
+    description: "As configurações ficaram em Conta, Aulas e agenda, Comunicação e Integrações e dados. Cada cartão tem o próprio botão de salvar, e a Kodland reúne ativação e sincronização no mesmo lugar, junto do Slack e do backup.",
+    href: "/settings", action: "Abrir configurações",
+  },
+  {
     version: 2026120302, date: "2026-12-03", title: "Ranking da turma em imagem",
     description: "No menu de cada turma, Exportar ranking gera uma imagem com os alunos ativos, primeiro e último nome e pontuação, pronta para copiar, baixar ou compartilhar no grupo da turma.",
     href: "/classes?tab=activities", action: "Abrir turmas",

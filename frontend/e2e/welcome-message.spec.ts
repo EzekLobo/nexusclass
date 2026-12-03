@@ -4,7 +4,7 @@ for (const width of [320, 390, 1440]) test(`boas-vindas abre responsável sem do
   const privateCalls: string[] = [];
   page.on("request", request => { if (/firestore.googleapis|identitytoolkit|\/api\/kodland/.test(request.url())) privateCalls.push(request.url()); });
   await page.goto("/demo#settings");
-  await page.getByRole("tab", { name: "Mensagens", exact: true }).click();
+  await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
   const absence = page.getByRole("textbox", { name: "Modelo da mensagem de ausência", exact: true });
   const activity = page.getByRole("textbox", { name: "Mensagem de atividades", exact: true });
   const welcome = page.getByRole("textbox", { name: "Mensagem de boas-vindas", exact: true });
@@ -13,7 +13,7 @@ for (const width of [320, 390, 1440]) test(`boas-vindas abre responsável sem do
   await welcome.fill("Olá {responsavel}! Boas-vindas para {aluno}, na turma {turma}. Vamos ao grupo?");
   await page.getByRole("button", { name: "Salvar mensagens", exact: true }).click();
   await expect(page.getByText("Mensagens salvas.", { exact: true })).toBeVisible();
-  await page.reload(); await page.getByRole("tab", { name: "Mensagens", exact: true }).click();
+  await page.reload(); await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
   await expect(absence).toHaveValue("Falta: {primeiro_nome}"); await expect(activity).toHaveValue("Pendências: {aluno}: {atividades}");
   await expect(welcome).toHaveValue(/Boas-vindas para/);
   await page.goto("/demo#classes");

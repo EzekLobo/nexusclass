@@ -4,11 +4,9 @@ for (const width of [320, 1440]) {
   test(`modal de sincronização cabe na tela e mantém ações acessíveis (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.goto("/demo#settings");
-    await page.getByRole("tab", { name: "Integrações", exact: true }).click();
-    await page.getByText("Kodland", { exact: true }).click();
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
-    await expect(page.getByText("Configurações salvas.", { exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Dados e backup", exact: true }).click();
+    await page.getByRole("tab", { name: "Integrações e dados", exact: true }).click();
+    await page.getByText("Integração ativa", { exact: true }).click();
+    await expect(page.getByText("Integração Kodland ativada.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sincronizar tudo", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "Sincronizar aplicação" });
     await expect(modal).toBeVisible();

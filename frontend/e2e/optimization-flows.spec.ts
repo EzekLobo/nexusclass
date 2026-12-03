@@ -31,16 +31,14 @@ export default function Fixture() {
 `);
 });
 test.afterAll(async () => { if (created) await rm(fixture, { recursive: true, force: true }); });
-test("configurações consultam disponibilidade somente ao abrir e não geram ocorrências", async ({ page }) => {
+test("configurações consultam disponibilidade uma vez ao abrir a agenda e não geram ocorrências", async ({ page }) => {
  await page.goto("/qa-optimization");
- await expect(page.getByRole("tab", { name: "Disponibilidade", exact: true })).toBeVisible();
+ await expect(page.getByRole("tab", { name: "Aulas e agenda", exact: true })).toHaveAttribute("aria-selected", "true");
  const counters=()=>page.evaluate(()=>({slots:Number(document.documentElement.dataset.availability??0),classes:Number(document.documentElement.dataset.classes??0),occurrences:Number(document.documentElement.dataset.occurrences??0),writes:Number(document.documentElement.dataset.writes??0)}));
- expect(await counters()).toEqual({slots:0,classes:0,occurrences:0,writes:0});
- await page.getByRole("tab", { name: "Disponibilidade", exact: true }).click();
  await expect.poll(counters).toEqual({slots:1,classes:1,occurrences:1,writes:0});
  await expect(page.getByText("Carregando disponibilidade…", {exact:true})).toHaveCount(0);
- await page.getByRole("tab",{name:"Aulas e pagamentos",exact:true}).click();
- await page.getByRole("tab",{name:"Disponibilidade",exact:true}).click();
+ await page.getByRole("tab",{name:"Comunicação",exact:true}).click();
+ await page.getByRole("tab",{name:"Aulas e agenda",exact:true}).click();
  expect(await counters()).toEqual({slots:1,classes:1,occurrences:1,writes:0});
 });
 test("pagamentos preservam conteúdo durante recarga e recuperam timeout inicial", async ({ page }) => {

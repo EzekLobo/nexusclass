@@ -7,7 +7,6 @@ import { ClassesContent } from "@/components/classes-page";
 import { LessonsContent } from "@/components/lessons-page";
 import { PaymentsContent, type PaymentsAdapter } from "@/components/payments-page";
 import { CorrectionsContent } from "@/components/corrections-page";
-import { DataContent } from "@/components/data-page";
 import { TasksContent } from "@/components/tasks-page";
 import { demoTaskBoardStore, resetDemoTaskBoard } from "@/lib/demo-task-board-store";
 import type { TaskCard, TaskList } from "@/lib/task-board";
@@ -135,7 +134,7 @@ export default function DemoPage() {
       {view === "/lessons" && <LessonsContent demoData={lessonData} manualAdapter={manualAdapter} onDemoAction={() => setResource("Importar curso")} />}
       {view === "/tasks" && <TasksContent store={demoTaskBoardStore} />}
 
-      {(view === "/settings" || view === "/data") && <SettingsContent key={view} adapter={manualAdapter} initialSection={view === "/data" ? "data" : undefined} dataContent={<DataContent demo={{ snapshot: { ...snapshot, task_cards: demoTasks, task_settings: [{ id: "lists", lists: demoLists }] } as unknown as Record<string, unknown>, csvAdapter: manualAdapter, kodlandEnabled: snapshot.tutorPreferences.kodland_enabled, onSync: update, onReset: reset, onNotice: setNotice }} />} />}
+      {(view === "/settings" || view === "/data") && <SettingsContent key={view} adapter={manualAdapter} initialSection={view === "/data" ? "data" : undefined} dataDemo={{ snapshot: { ...snapshot, task_cards: demoTasks, task_settings: [{ id: "lists", lists: demoLists }] } as unknown as Record<string, unknown>, csvAdapter: manualAdapter, kodlandEnabled: snapshot.tutorPreferences.kodland_enabled, onSync: update, onReset: reset, onNotice: setNotice }} />}
     </>}
     </ShellFrame>
     <Modal open={Boolean(resource)} title={resource} onClose={() => setResource("")} className="visitor-demo-modal"><p className="muted">Conteúdo fictício da demonstração. Na sua conta, este atalho abre o material correspondente na plataforma.</p><section className="lesson-material-section"><h3>Preparando a aula</h3><ol><li>Revisar o desafio da aula anterior.</li><li>Apresentar o conceito com um exemplo guiado.</li><li>Construir o projeto com os alunos.</li><li>Reservar tempo para dúvidas e atividade individual.</li></ol></section></Modal>
