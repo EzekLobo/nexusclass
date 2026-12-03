@@ -5,6 +5,12 @@
   parada, "Atualizado há X" pelo carimbo mais antigo entre as turmas (`lib/view-freshness.ts`).
 - Menu de cada turma: "Exportar ranking" gera PNG em canvas (`lib/ranking-image.ts`,
   `components/ranking-export.tsx`), copiar/baixar/compartilhar. Modelo compacto expõe `ranking`.
+- Estratégia de requisições Kodland (`lib/kodland-request-policy.ts`): presença só após aula desde a
+  última consulta (+ revisão de 24 h); atividades 10 min em turma com aula nos últimos 7 dias, 12 h
+  nas demais; até 3 turmas por rodada; requisição em andamento compartilhada; manual pula turmas
+  < 2 min; foco limitado a 1/min; backoff 1→30 min (`lib/kodland-backoff.ts`). Medição:
+  `window.__nexusclassKodlandRequests` (`lib/kodland-request-meter.ts`).
+- Próximo pedido: modal próprio de correção (sem iframe) atualizando só a tarefa corrigida.
 - Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
   esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
 
