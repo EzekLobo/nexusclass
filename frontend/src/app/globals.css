@@ -3786,6 +3786,8 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .classes-integrated-actions .classes-compact-heading { margin: 0; }
 .compact-class-actions { display: inline-flex; align-items: center; gap: 12px; }
 .compact-class-actions .group-menu-button { width: 44px; height: 44px; }
+.compact-class-actions .class-ranking-button { color: #ffd166; }
+.compact-class-actions .class-ranking-button:hover, .compact-class-actions .class-ranking-button:focus-visible { border-color: #ffd166; color: #ffd166; background: rgb(255 209 102 / 10%); }
 .compact-class-actions-menu-anchor { position: relative; display: inline-flex; flex: 0 0 auto; }
 .compact-activities-class.has-actions-menu { position: relative; z-index: 30; overflow: visible; }
 .compact-class-actions-menu.group-actions-menu { top: calc(100% + 6px); right: 0; min-width: 190px; }
