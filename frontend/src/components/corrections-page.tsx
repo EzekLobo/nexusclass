@@ -23,6 +23,7 @@ import { recordKodlandFailure, recordKodlandSuccess } from "@/lib/kodland-backof
 import { meterKodlandAvoided, meterKodlandRequest } from "@/lib/kodland-request-meter";
 import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House, Trophy } from "lucide-react";
 import { RankingExportModal, type RankingExportTarget } from "@/components/ranking-export";
+import { KodlandCorrectionModal, kodlandSelectionFor } from "@/components/kodland-correction-modal";
 import type { RankingEntry } from "@/lib/ranking-image";
 import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input, StatusBadge } from "@/components/ui";
@@ -665,8 +666,11 @@ export function CompactActivitiesGrid({
   pendingOnly = false,
   displayMode,
   contactButton,
+  onCorrectKodland,
 }: {
   contactButton?: (classKey: string, studentKey: string, name: string) => ReactNode;
+  /** Opens a pending Kodland delivery in the in-app correction modal. */
+  onCorrectKodland?: (review: KodlandReview) => void;
   model: CompactActivitiesModel;
   demo?: CorrectionsDemoAdapter;
   onCorrectManual: (activity: ManualActivity) => void;
@@ -795,6 +799,7 @@ export function CompactActivitiesGrid({
                 return <div className={`compact-activity-cell${columnIndex === 0 || columns[columnIndex - 1].lessonLabel !== column.lessonLabel ? " compact-lesson-start" : ""}`} role="gridcell" key={column.key}>
                   {cell.source === "progress" ? <ProgressActivity progress={cell.progress} name={row.name} column={column} demo={demo}>{actionContent}</ProgressActivity> : cell.source === "manual" && !pendingManualActivities([cell.activity]).length ? <button type="button" className={`compact-activity-action compact-activity-manual compact-activity-${cell.activity.status === "corrected" ? "delivered" : "missing"}`} onClick={() => onCorrectManual(cell.activity)} aria-label={`${row.name}: abrir ${column.taskLabel}${kindLabel}, ${cell.activity.status === "corrected" ? "Corrigida" : "Não entregue"}`} title={`${column.taskLabel}${kindLabel} · ${cell.activity.status === "corrected" ? "Corrigida" : "Não entregue"}`}>{actionContent}<span className="compact-activity-status-icon" aria-hidden="true">{cell.activity.status === "corrected" ? "✓" : "!"}</span></button> : cell.source === "manual" ? <button type="button" className="compact-activity-action compact-activity-manual" aria-label={label} title={label} onClick={() => onCorrectManual(cell.activity)}>{actionContent}</button>
                     : demo ? <button type="button" className="compact-activity-action" aria-label={label} title={label} onClick={() => demo.onCorrect(cell.review)}>{actionContent}</button>
+                      : onCorrectKodland && kodlandSelectionFor(cell.review) ? <button type="button" className="compact-activity-action" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => onCorrectKodland(cell.review)}>{actionContent}</button>
                       : <a className="compact-activity-action" aria-label={label} title={label} href={cell.review.correction_url} onClick={() => window.dispatchEvent(new CustomEvent("nexusclass:activity-correction-open", { detail: cell.review.external_class_id }))} target="_blank" rel="noreferrer">{actionContent}</a>}
                 </div>;
               })}
@@ -947,6 +952,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
   ], [taskProgress, reviews, groups, attendanceStudents, lessons, manualActivities, manualClasses, manualStudents]);
   const [hasKodlandGroups, setHasKodlandGroups] = useState(Boolean(cached?.groups.length));
   const [editingManual, setEditingManual] = useState<ManualActivity | null>(null);
+  const [kodlandCorrection, setKodlandCorrection] = useState<KodlandReview | null>(null);
   const [feedback, setFeedback] = useState("");
   const [savingManual, setSavingManual] = useState(false);
   const [kodlandEnabled, setKodlandEnabled] = useState(cached?.enabled ?? false);
@@ -1270,6 +1276,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
   return (
     <div className="management-grid page-fill-grid">
       <NotificationResolution onContext={resolveNotificationContext} />
+      <KodlandCorrectionModal review={kodlandCorrection} onClose={() => setKodlandCorrection(null)} onCorrected={review => setNotice(`Correção de ${review.student_name} enviada. Só esta tarefa foi atualizada.`)} />
       <Modal open={Boolean(whatsAppDraft)} title="Mensagem pelo WhatsApp" onClose={() => setWhatsAppDraft(null)} className="attendance-whatsapp-modal">
         {whatsAppDraft && <div className="form management-form attendance-whatsapp-form">
           <p className="muted">Revise a mensagem para {whatsAppDraft.studentName} antes de enviar.</p>
@@ -1405,6 +1412,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
           displayMode={studentDisplayMode}
           demo={demo}
           onCorrectManual={(activity) => { setEditingManual(activity); setFeedback(activity.feedback); }}
+          onCorrectKodland={demo ? undefined : setKodlandCorrection}
         /> : <div className="correction-class-list" data-tour="corrections-cards">
           {ownByClass.map(([className, classActivities]) => {
             const ownGroups = grouping === "class" ? [] : groupBy(classActivities, (item) => grouping === "student"

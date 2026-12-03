@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120303, date: "2026-12-03", title: "Correção Kodland sem sair da tela",
+    description: "Na grade de Turmas, uma entrega pendente da Kodland abre num modal com enunciado, mensagens e imagens do aluno. Com o envio habilitado no servidor, a nota e o feedback vão para a Kodland e só aquela tarefa é atualizada na tela; sem ele, copie a correção e abra a entrega na Kodland.",
+    href: "/classes?tab=activities", action: "Abrir turmas",
+  },
+  {
     version: 2026120302, date: "2026-12-03", title: "Ranking da turma em imagem",
     description: "No menu de cada turma, Exportar ranking gera uma imagem com os alunos ativos, primeiro e último nome e pontuação, pronta para copiar, baixar ou compartilhar no grupo da turma.",
     href: "/classes?tab=activities", action: "Abrir turmas",

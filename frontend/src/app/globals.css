@@ -3906,3 +3906,12 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 @media (max-width: 700px) { .payment-metrics-with-forecast { grid-template-columns: 1fr; } }
 .payment-status-options { display: grid; gap: 8px; padding: 12px; }
 .payment-status-options > .button { width: 100%; }
+.kodland-correction { display: grid; gap: 14px; }
+.kodland-correction-section { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border, #27446b); border-radius: 12px; background: rgba(5, 15, 31, .45); }
+.kodland-correction-section h3 { margin: 0; font-size: .85rem; color: var(--muted, #9db4d5); text-transform: uppercase; letter-spacing: .04em; }
+.kodland-correction-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+.kodland-correction-section img { max-width: 100%; max-height: 50vh; border-radius: 8px; object-fit: contain; }
+.kodland-correction-message { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed rgba(112, 145, 187, .35); }
+.kodland-correction-message:first-of-type { padding-top: 0; border-top: 0; }
+.kodland-correction-actions { flex-wrap: wrap; }
+.kodland-correction-actions .button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
