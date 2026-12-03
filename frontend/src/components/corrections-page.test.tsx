@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { KodlandGroup, KodlandLesson, KodlandReview, KodlandStudent } from "@/lib/api";
 import type { ManualActivity } from "@/lib/manual-pedagogy";
 import type { ManualClass, ManualStudent } from "@/lib/manual-teaching";
-import { compactActivitiesModel, filterCompactActivitiesModel, CompactActivitiesGrid, activityModules, refreshWhatsAppDraftContact, syncProgressLabel } from "./corrections-page";
+import { readFileSync } from "node:fs";
+import { compactActivitiesModel, filterCompactActivitiesModel, CompactActivitiesGrid, AttendanceClassGrid, activityModules, refreshWhatsAppDraftContact, syncProgressLabel } from "./corrections-page";
 
 const timestamp = "2026-10-21T12:00:00.000Z";
 
@@ -347,5 +348,31 @@ describe("ranking da turma no modelo compacto", () => {
       manualClasses: [], manualStudents: [], manualCourseNames: {}, taskProgress: [], attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
     });
     expect(model[0]?.ranking).toEqual([{ name: "Bia", points: 900 }, { name: "Ana", points: 300 }]);
+  });
+});
+
+describe("falta na grade de presença", () => {
+  const attendance = (status: "ABSENT" | "PRESENT", lessonId: string) => ({
+    id: `a-${lessonId}`, external_class_id: "kodland-1", external_class_name: "Turma Kodland", external_student_id: "external-student-1",
+    student_name: "Ana", lesson_id: lessonId, lesson_title: "Aula", lesson_date: "2026-10-01", start_time: "19:00", status,
+  });
+  const render = () => renderToStaticMarkup(<AttendanceClassGrid
+    histories={[{ id: "h", name: "Ana", student: student({ phone: "11999999999" }), records: [attendance("PRESENT", "lesson-1"), attendance("ABSENT", "lesson-2")] }]}
+    lessons={[lesson({ id: "lesson-1", lesson_number: 1, module_number: "M9" }), lesson({ id: "lesson-2", lesson_number: 2, module_number: "M9", lesson_date: "2026-10-08" })]}
+    groups={[group()]} classOpen onWhatsApp={() => undefined} contactButton={() => null} />);
+
+  it("usa a célula inteira para a falta e mostra a justificativa como selo no canto", () => {
+    const html = render();
+    const cell = html.match(/<span role="cell" class="attendance-absence-actions[^"]*">([\s\S]*?)<\/span>/)?.[1] ?? "";
+    expect(cell).toContain('class="attendance-grid-status attendance-status-absent attendance-absence-action"');
+    expect(cell).toContain('class="attendance-justify-link"');
+    expect(cell).not.toContain("attendance-module-start");
+  });
+
+  it("estiliza o invólucro da falta como célula da grade", () => {
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.attendance-absence-actions \{[^}]*display: grid/);
+    expect(css).toMatch(/\.attendance-absence-actions > \.attendance-absence-action \{[^}]*width: 100%/);
+    expect(css).toMatch(/\.attendance-justify-link \{[^}]*position: absolute/);
   });
 });

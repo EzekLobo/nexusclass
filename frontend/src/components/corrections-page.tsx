@@ -495,7 +495,7 @@ function LessonLinks({ lesson, demo }: { lesson: KodlandLesson | undefined; demo
   );
 }
 
-function AttendanceClassGrid({
+export function AttendanceClassGrid({
   histories,
   lessons,
   groups,
@@ -629,14 +629,15 @@ function AttendanceClassGrid({
             const className = `attendance-grid-status${item ? ` attendance-status-${item.status.toLowerCase()}` : " attendance-status-empty"}${column.moduleStart ? " attendance-module-start" : ""}`;
             const lessonCode = column.module ? `${column.module}${column.lesson}` : column.lesson;
             const title = item ? `${lessonCode} · ${attendanceDateLabel(column.date)} · ${attendanceStatusLabel(item.status)}` : `${lessonCode} · Sem registro`;
-            if (item?.status === "ABSENT") return <span key={column.key} className="attendance-absence-actions"><button
-              className={`${className} attendance-absence-action`}
+            // The wrapper is the grid cell: it carries the module divider and keeps the justify link as a corner badge.
+            if (item?.status === "ABSENT") return <span key={column.key} role="cell" className={`attendance-absence-actions${column.moduleStart ? " attendance-module-start" : ""}`}><button
+              className={`attendance-grid-status attendance-status-absent attendance-absence-action`}
               type="button"
               aria-label={`Preparar mensagem sobre ${lessonCode} de ${history.name} no WhatsApp`}
               title={phone ? `${title} · ${column.title} · Preparar mensagem` : `${title} · ${column.title} · Telefone não cadastrado`}
               disabled={!phone && !history.student?.student_phone}
               onClick={() => onWhatsApp({ studentName: history.name, phone: phone || history.student?.student_phone || "", guardian: Boolean(phone), guardianPhone: phone, studentPhone: history.student?.student_phone ?? "", message: attendanceMessage(history, item, lessons.find((lesson) => lesson.id === column.key), lessons) })}
-            >{lessonCode}</button><a href="https://bo.kodland.org/" target="_blank" rel="noreferrer" aria-label={`Abrir Kodland para justificar falta de ${history.name}`} title="Abrir Kodland para justificar falta" onClick={() => window.dispatchEvent(new CustomEvent("nexusclass:attendance-justification-open", { detail: item.external_class_id }))}>↗</a></span>;
+            >{lessonCode}</button><a href="https://bo.kodland.org/" target="_blank" rel="noreferrer" aria-label={`Abrir Kodland para justificar falta de ${history.name}`} title="Abrir Kodland para justificar falta" className="attendance-justify-link" onClick={() => window.dispatchEvent(new CustomEvent("nexusclass:attendance-justification-open", { detail: item.external_class_id }))}>↗</a></span>;
             return <div className={className} role="cell" aria-label={item ? `${lessonCode}: ${attendanceStatusLabel(item.status)}` : `${lessonCode}: sem registro`} key={column.key} title={title}>{lessonCode}</div>;
           })}
         </div>;

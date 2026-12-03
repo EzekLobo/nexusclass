@@ -2846,6 +2846,11 @@ summary:focus-visible {
 .attendance-status-empty { border-color: rgba(65, 91, 128, .38); background: rgba(65, 91, 128, .12); color: #6d84a3; box-shadow: none; }
 .attendance-absence-action { cursor: pointer; transition: filter .15s ease, transform .15s ease; }
 .attendance-absence-action:hover, .attendance-absence-action:focus-visible { filter: brightness(1.18); outline: 2px solid #ffd7db; outline-offset: 1px; transform: translateY(-1px); }
+.attendance-absence-actions { position: relative; display: grid; align-self: center; min-width: 0; }
+.attendance-absence-actions > .attendance-absence-action { width: 100%; }
+.attendance-justify-link { position: absolute; top: -7px; right: -7px; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid rgba(255, 215, 219, .7); border-radius: 50%; background: #0b1a36; color: #ffd7db; font-size: .62rem; font-weight: 900; line-height: 1; text-decoration: none; }
+.attendance-justify-link::before { position: absolute; inset: -13px; content: ""; }
+.attendance-justify-link:hover, .attendance-justify-link:focus-visible { background: #7a1d27; outline: 2px solid #ffd7db; outline-offset: 1px; }
 .attendance-absence-action:disabled { cursor: not-allowed; filter: saturate(.65); opacity: .72; transform: none; }
 .compact-activities-list { margin-top: 0; }
 .compact-activities-class .attendance-class-body { padding: 0; }
