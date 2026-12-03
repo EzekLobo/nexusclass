@@ -923,9 +923,11 @@ summary:focus-visible {
 .week-slot.is-live { border-left-color: #22c55e; box-shadow: 0 0 0 1px rgb(34 197 94 / 60%); }
 .week-slot-code { color: var(--muted); font-size: .62rem; font-weight: 700; }
 .week-slot .week-slot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; }
-.week-slot-tag { justify-self: start; border-radius: 999px; padding: 0 5px; font-size: .56rem; font-weight: 800; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; }
-.week-slot.is-next .week-slot-tag { background: rgb(251 191 36 / 18%); color: #fcd34d; }
-.week-slot.is-live .week-slot-tag { background: rgb(34 197 94 / 18%); color: #86efac; }
+/* The tag is drawn in the border colour and sits on the top border, so it adds no line to the card. */
+.week-slot.is-next, .week-slot.is-live { position: relative; overflow: visible; }
+.week-slot-tag { position: absolute; top: -7px; left: 8px; z-index: 1; border-radius: 4px; padding: 0 5px; font-size: .54rem; font-weight: 900; line-height: 13px; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
+.week-slot.is-next .week-slot-tag { background: #fbbf24; color: #1f1400; }
+.week-slot.is-live .week-slot-tag { background: #22c55e; color: #03210f; }
 .week-state {
   min-width: 64px;
   color: var(--text);
