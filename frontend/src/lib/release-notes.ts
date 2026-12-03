@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120305, date: "2026-12-03", title: "Barra lateral recolhível",
+    description: "No computador, o botão ao lado de Navegação recolhe a barra lateral e deixa só os ícones, liberando espaço para o conteúdo. Passe o mouse sobre um ícone para ver o nome da tela. A escolha fica salva neste navegador.",
+    href: "/dashboard", action: "Abrir resumo",
+  },
+  {
     version: 2026120304, date: "2026-12-03", title: "Próxima aula na grade",
     description: "A grade de horários do Resumo destaca a aula em andamento e a próxima aula, com quanto tempo falta para começar, e mostra de forma discreta qual aula do curso será dada em cada horário, como M7L2. O ícone da chamada fica ao lado do horário e é liberado 10 minutos antes da aula, quando o link já foi atualizado.",
     href: "/dashboard", action: "Abrir resumo",

@@ -351,7 +351,7 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 12px;
   padding: 12px;
   background: transparent;
@@ -367,6 +367,63 @@ summary:focus-visible {
   display: grid;
   gap: 6px;
   margin-top: auto;
+}
+.sidebar-top {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  padding-left: 13px;
+}
+.sidebar-top .brand { min-width: 0; white-space: nowrap; }
+.sidebar-nav-head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 4px;
+}
+.sidebar-nav-head .sidebar-caption { margin: 0 0 0 13px; }
+.sidebar-toggle {
+  display: grid;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0;
+  background: transparent;
+  color: var(--subtle);
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+.sidebar-toggle:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.sidebar-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.logout-button > span:first-child { display: grid; width: 20px; height: 20px; place-items: center; }
+.logout-button > span:first-child svg { display: block; }
+.nav-link, .logout-button { white-space: nowrap; }
+@media (min-width: 721px) {
+  .app-shell { transition: grid-template-columns 0.2s ease; }
+  .app-shell.sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+  .sidebar-collapsed .sidebar { padding-inline: 13px; }
+  .sidebar-collapsed .sidebar-top { justify-content: center; padding-left: 0; }
+  .sidebar-collapsed .sidebar-nav-head { justify-content: center; }
+  .sidebar-collapsed .brand-name,
+  .sidebar-collapsed .sidebar-caption,
+  .sidebar-collapsed .nav-link-label,
+  .sidebar-collapsed .logout-label { display: none; }
+  .sidebar-collapsed .nav-link,
+  .sidebar-collapsed .logout-button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+@media (min-width: 721px) and (prefers-reduced-motion: reduce) {
+  .app-shell { transition: none; }
 }
 .admin-dashboard { align-items: stretch; }
 .admin-toolbar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -2570,8 +2627,8 @@ summary:focus-visible {
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: #091222;
   }
-  .sidebar > .brand,
-  .sidebar-caption,
+  .sidebar-top,
+  .sidebar-nav-head,
   .sidebar-bottom {
     display: none;
   }
