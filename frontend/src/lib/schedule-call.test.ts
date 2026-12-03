@@ -8,17 +8,17 @@ afterEach(() => vi.useRealTimers());
 
 describe("schedule call identity and URL", () => {
   it("accepts the official classroom URL without rewriting it", () => {
-    expect(safeScheduleCallUrl(call, start - 900_000)).toBe(call.url);
+    expect(safeScheduleCallUrl(call, start - 600_000)).toBe(call.url);
     expect(safeScheduleCallUrl({ ...call, url: "https://learn.kodland.org/class-room?sessionId=123" }, start)).toBe("https://learn.kodland.org/class-room?sessionId=123");
   });
-  it("limits availability to 15 minutes before this occurrence until its end", () => {
-    expect(safeScheduleCallUrl(call, start - 900_001)).toBeNull();
+  it("limits availability to 10 minutes before this occurrence until its end", () => {
+    expect(safeScheduleCallUrl(call, start - 600_001)).toBeNull();
     expect(safeScheduleCallUrl(call, start + 3_599_999)).toBe(call.url);
     expect(safeScheduleCallUrl(call, start + 3_600_000)).toBeNull();
   });
   it("schedules availability and expiry as individual boundaries without polling", () => {
-    expect(nextScheduleCallBoundary(call, start - 1_000_000)).toBe(start - 900_000);
-    expect(nextScheduleCallBoundary(call, start - 900_000)).toBe(call.endAt);
+    expect(nextScheduleCallBoundary(call, start - 1_000_000)).toBe(start - 600_000);
+    expect(nextScheduleCallBoundary(call, start - 600_000)).toBe(call.endAt);
     expect(nextScheduleCallBoundary(call, call.endAt)).toBeNull();
     expect(nextScheduleCallBoundary({ ...call, expectedOccurrenceKey: "other" }, start)).toBeNull();
   });

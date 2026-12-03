@@ -14,7 +14,7 @@ const MINUTE = 60_000;
 export function safeScheduleCallUrl(call: ScheduleCallLink | null | undefined, now: number): string | null {
   if (!call?.url || !call.expectedOccurrenceKey || call.occurrenceKey !== call.expectedOccurrenceKey) return null;
   if (![now, call.startAt, call.endAt].every(Number.isFinite) || call.endAt <= call.startAt) return null;
-  if (now < call.startAt - 15 * MINUTE || now >= call.endAt) return null;
+  if (now < call.startAt - 10 * MINUTE || now >= call.endAt) return null;
   try {
     const url = new URL(call.url);
     if (call.url !== call.url.trim() || url.origin !== "https://learn.kodland.org" || url.username || url.password || url.hash || !classroomPath.test(url.pathname)) return null;
@@ -28,7 +28,7 @@ export function safeScheduleCallUrl(call: ScheduleCallLink | null | undefined, n
 /** The next point at which an already-known call can change its visible availability. */
 export function nextScheduleCallBoundary(call: ScheduleCallLink | null | undefined, now: number): number | null {
   if (!call || !Number.isFinite(now)) return null;
-  const availableAt = call.startAt - 15 * MINUTE;
+  const availableAt = call.startAt - 10 * MINUTE;
   if (!safeScheduleCallUrl(call, Math.max(now, availableAt))) return null;
   return now < availableAt ? availableAt : call.endAt;
 }
