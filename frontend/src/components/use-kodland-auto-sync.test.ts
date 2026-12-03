@@ -1,4 +1,5 @@
 import { resetAutomaticRefreshCache, markRefreshed } from "@/lib/automatic-refresh-cache";
+import { resetKodlandBackoff } from "@/lib/kodland-backoff";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KodlandLesson } from "@/lib/kodland-lessons";
 import type { KodlandScopedOccurrence } from "@/lib/kodland-scoped-sync";
@@ -43,7 +44,7 @@ vi.mock("@/lib/kodland-auto-sync", () => ({ createKodlandAutoSync: (deps: AutoSy
 import { useKodlandAutoSync } from "./use-kodland-auto-sync";
 
 beforeEach(() => {
-  vi.clearAllMocks(); vi.useFakeTimers(); resetAutomaticRefreshCache();
+  vi.clearAllMocks(); vi.useFakeTimers(); resetAutomaticRefreshCache(); resetKodlandBackoff(); state.sync.mockReset();
   state.progress.mockResolvedValue({ items: [] });
   state.read.mockImplementation((read: () => Promise<unknown>) => read());
   const browser = new EventTarget();
@@ -158,6 +159,15 @@ describe("single Kodland scheduler integration", () => {
     expect(state.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "error" }));
     await vi.advanceTimersByTimeAsync(30000);
     expect(state.sync).toHaveBeenCalledTimes(1);
+    // The first failure holds automatic requests for one minute.
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(31000);
+    window.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30000);
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(0);
     expect(state.sync).toHaveBeenCalledTimes(2);
@@ -196,21 +206,56 @@ describe("single Kodland scheduler integration", () => {
     expect(state.sync).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes attendance once per session even on focus or re-entry", async () => {
+  it("skips attendance when no lesson happened since the last check, even on focus or re-entry", async () => {
     markRefreshed("account", "page:corrections:group:attendance");
     useKodlandAutoSync("account", false);
     window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(state.sync).toHaveBeenCalledTimes(1);
+    expect(state.sync).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("focus"));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(state.sync).toHaveBeenCalledTimes(1);
-    expect(state.sync).toHaveBeenLastCalledWith("test", "test", "corrections", expect.objectContaining({ followupScope: "attendance" }));
     await vi.advanceTimersByTimeAsync(60000);
-    expect(state.sync).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync).not.toHaveBeenCalled();
+  });
+
+  it("refreshes attendance once after a lesson ended since the last check", async () => {
+    markRefreshed("account", "page:corrections:group:attendance", Date.parse("2026-11-04T12:00:00Z"));
+    vi.setSystemTime(Date.parse("2026-11-05T02:00:00Z"));
+    useKodlandAutoSync("account", false);
     window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
     await vi.advanceTimersByTimeAsync(0);
     expect(state.sync).toHaveBeenCalledTimes(1);
+    expect(state.sync).toHaveBeenLastCalledWith("test", "test", "corrections", expect.objectContaining({ followupScope: "attendance", correctionGroupIds: ["group"] }));
+    vi.setSystemTime(Date.parse("2026-11-05T06:00:00Z"));
+    window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes at most three groups per round and continues after a pause", async () => {
+    state.groups.mockResolvedValue({ items: ["a", "b", "c", "d", "e"].map(external_id => ({ external_id, archived: false })) });
+    useKodlandAutoSync("account", false);
+    window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync.mock.calls.filter(call => call[2] === "corrections")).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(state.sync.mock.calls.filter(call => call[2] === "corrections").map(call => call[3].correctionGroupIds[0]).sort()).toEqual(["a", "b", "c", "d", "e"]);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(state.sync.mock.calls.filter(call => call[2] === "corrections")).toHaveLength(5);
+  });
+
+  it("shares a request already running for the same group instead of sending another", async () => {
+    let finish!: () => void;
+    state.sync.mockImplementation((_user: string, _password: string, mode: string) => mode === "corrections" ? new Promise<void>(resolve => { finish = resolve; }) : Promise.resolve());
+    useKodlandAutoSync("account", false);
+    window.dispatchEvent(new CustomEvent("nexusclass:kodland-page", { detail: "attendance" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.deps).toBeTruthy();
+    await state.deps!.runTask!({ kind: "attendance", id: "t", groupId: "group" } as never, { username: "test", password: "test" }).catch(() => undefined);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.sync.mock.calls.filter(call => call[2] === "corrections")).toHaveLength(1);
   });
 });
 

@@ -17,6 +17,10 @@ import { notificationMessage, needsNotificationContact, DEFAULT_ACTIVITY_MESSAGE
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { freshnessLabel, markViewRefreshed, viewRefreshedAt } from "@/lib/view-freshness";
+import { markRefreshed, refreshStamp } from "@/lib/automatic-refresh-cache";
+import { staleForManualRefresh } from "@/lib/kodland-request-policy";
+import { recordKodlandFailure, recordKodlandSuccess } from "@/lib/kodland-backoff";
+import { meterKodlandAvoided, meterKodlandRequest } from "@/lib/kodland-request-meter";
 import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House, Trophy } from "lucide-react";
 import { RankingExportModal, type RankingExportTarget } from "@/components/ranking-export";
 import type { RankingEntry } from "@/lib/ranking-image";
@@ -1075,12 +1079,30 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
         setError("Salve as credenciais em Configurações > Dados e backup antes de atualizar.");
         return;
       }
-      const result = await watchKodlandSync(async (report, assertActive) => {
-        const options = { onProgress: report, assertActive, followupScope: viewMode };
-        assertActive();
-        return kodlandApi.sync(credentials.username.trim(), credentials.password, "corrections", options);
-      }, stage => setSyncProgress(stage));
-      markViewRefreshed(preferenceKey, viewMode);
+      // Groups refreshed in the last couple of minutes (manually or automatically) are not requested again.
+      const activeIds = groups.filter(group => !group.archived).map(group => group.external_id);
+      const stampFor = (id: string) => refreshStamp(preferenceKey, `page:corrections:${id}:${viewMode}`);
+      const stale = staleForManualRefresh(activeIds, stampFor, Date.now());
+      if (activeIds.length && !stale.length) {
+        meterKodlandAvoided("skipped", activeIds.length);
+        setNotice(`${viewMode === "attendance" ? "Presença atualizada" : "Atividades atualizadas"} há menos de 2 minutos. Nenhuma consulta nova foi necessária.`);
+        return;
+      }
+      const partial = stale.length > 0 && stale.length < activeIds.length;
+      meterKodlandAvoided("skipped", activeIds.length - stale.length);
+      meterKodlandRequest(`manual:${viewMode}`);
+      let result: Awaited<ReturnType<typeof kodlandApi.sync>>;
+      try {
+        result = await watchKodlandSync(async (report, assertActive) => {
+          const options = { onProgress: report, assertActive, followupScope: viewMode, ...(partial ? { correctionGroupIds: stale } : {}) };
+          assertActive();
+          return kodlandApi.sync(credentials.username.trim(), credentials.password, "corrections", options);
+        }, stage => setSyncProgress(stage));
+        recordKodlandSuccess(preferenceKey);
+      } catch (reason) { recordKodlandFailure(preferenceKey); throw reason; }
+      const syncedAt = Date.now();
+      for (const id of partial ? stale : activeIds) markRefreshed(preferenceKey, `page:corrections:${id}:${viewMode}`, syncedAt);
+      if (!partial) markViewRefreshed(preferenceKey, viewMode, syncedAt);
       await load(true, true);
       setNotice(
         viewMode === "attendance"

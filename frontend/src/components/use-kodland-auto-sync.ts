@@ -15,6 +15,14 @@ import { kodlandApi, tutorPreferencesApi, type KodlandExtraLesson, type KodlandG
 import { restoreKodlandCredentials } from "@/lib/browser-credentials";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { createKodlandAutoSync, type AutoSyncStatus } from "@/lib/kodland-auto-sync";
+import { groupRequestDue, planRequestRound } from "@/lib/kodland-request-policy";
+import { backoffMessage, kodlandBackoff, recordKodlandFailure, recordKodlandSuccess } from "@/lib/kodland-backoff";
+import { meterKodlandAvoided, meterKodlandRequest } from "@/lib/kodland-request-meter";
+
+/** Pause between automatic rounds when more groups are due than the per-round budget. */
+const ROUND_PAUSE_MS = 30000;
+/** Returning to the tab re-checks at most once per minute. */
+const RESUME_THROTTLE_MS = 60000;
 
 /** Runs only for authenticated accounts, while a visible tab has connectivity. */
 export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof window === "undefined" ? "" : window.location.pathname) {
@@ -48,12 +56,25 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
     const correctionGroups = new Map<string, number>();
     let priorityGroup: string | null = null;
     const recordingAttemptsThisVisit = new Set<string>();
+    const inflight = new Map<string, Promise<Awaited<ReturnType<typeof kodlandApi.sync>> | undefined>>();
+    let continuationTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastResume = 0;
     const unsubscribe = subscribeStudentNotifications(change => { if (change === "source" && !automaticRunning) { cache = null; disabledUntil = 0; } });
     const synchronize = async (credentials: { username: string; password: string }, mode: "schedule" | "classroom" | "corrections" | "profiles", groupId?: string, scope?: "attendance" | "activities", profileStudentIds?: string[], force = false) => {
       if (!owner()) return;
       const key = `page:${mode}:${groupId ?? "all"}:${scope ?? "both"}`;
       const ttl = mode === "schedule" || mode === "classroom" ? 24 * 3600000 : 5 * 60000;
       if (!force && mode !== "profiles" && scope !== "attendance" && !refreshDue(uid, key, ttl)) return;
+      // Join a request for the same group/scope that is already running instead of sending another.
+      const running = inflight.get(key);
+      if (running) { meterKodlandAvoided("shared"); return running; }
+      const request = synchronizeNow(credentials, mode, key, groupId, scope, profileStudentIds);
+      inflight.set(key, request);
+      const release = () => { if (inflight.get(key) === request) inflight.delete(key); };
+      request.then(release, release);
+      return request;
+    };
+    const synchronizeNow = async (credentials: { username: string; password: string }, mode: "schedule" | "classroom" | "corrections" | "profiles", key: string, groupId?: string, scope?: "attendance" | "activities", profileStudentIds?: string[]) => {
       automaticRunning = true;
       try {
         let activityWindows: Record<string, ActivityWindow> | undefined;
@@ -63,14 +84,21 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
           const window = activityWindow(groupId, lessons.items, progress.items, calendarDay(Date.now()));
           if (window) activityWindows = { [groupId]: window };
         }
+        meterKodlandRequest(`${mode}:${scope ?? "all"}`);
         const result = await watchKodlandSync((report, assertActive) => kodlandApi.sync(credentials.username, credentials.password, mode, { automatic: true, activityWindows, profileStudentIds, correctionGroupIds: groupId ? [groupId] : undefined, refreshSchedule: mode === "schedule", followupScope: scope, onProgress: report, assertActive: () => { assertActive(); if (!owner()) throw new KodlandAutoSyncBusyError("A integração Kodland foi desligada."); } }), message => { if (owner()) setStatus({ phase: "syncing", message }); });
         if (owner() && mode !== "profiles") markRefreshed(uid, key);
+        recordKodlandSuccess(uid);
         return result;
+      } catch (reason) {
+        if (!(reason instanceof KodlandAutoSyncBusyError) && owner()) recordKodlandFailure(uid);
+        throw reason;
       } finally { automaticRunning = false; }
     };
     const scoped = async (credentials: { username: string; password: string }, input: Parameters<typeof kodlandApi.syncScope>[2]) => {
       automaticRunning = true;
-      try { return await kodlandApi.syncScope(credentials.username, credentials.password, input, undefined, { automatic: true, assertActive: () => { if (!owner()) throw new KodlandAutoSyncBusyError("A integração Kodland foi desligada."); } }); }
+      meterKodlandRequest(`scope:${input.scope}`);
+      try { const result = await kodlandApi.syncScope(credentials.username, credentials.password, input, undefined, { automatic: true, assertActive: () => { if (!owner()) throw new KodlandAutoSyncBusyError("A integração Kodland foi desligada."); } }); recordKodlandSuccess(uid); return result; }
+      catch (reason) { if (!(reason instanceof KodlandAutoSyncBusyError) && owner()) recordKodlandFailure(uid); throw reason; }
       finally { automaticRunning = false; }
     };
     const controller = createKodlandAutoSync({
@@ -168,13 +196,18 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
     });
     const tick = async (refreshPage = false) => {
       if (Date.now() < readyAt || ticking || disposed || document.visibilityState !== "visible" || !navigator.onLine) return;
+      const backoff = kodlandBackoff(uid);
+      if (backoff.blocked) {
+        // Repeated Kodland failures: wait instead of piling up requests. Manual Atualizar still works.
+        if (owner() && backoff.warning) setStatus({ phase: "error", message: backoffMessage(backoff.until) });
+        return;
+      }
       ticking = true;
       const revision = pageRevision;
       const run = async () => {
         if (disposed) return;
         if (refreshPage && page && refreshedRevision !== revision) {
           if (!owner() || !kodlandAutoSyncAvailable(uid)) return;
-          setStatus({ phase: "syncing", message: "Consultando atualizações da página…" });
           const preferences = await readKodlandLocal(() => tutorPreferencesApi.get(), crypto.randomUUID(), "Preferências da página", 15000);
           if (!owner()) return;
           if (!preferences.kodland_enabled) { refreshedRevision = revision; setStatus({ phase: "disabled" }); return; }
@@ -183,10 +216,9 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
           if (!credentials) { refreshedRevision = revision; setStatus({ phase: "credentials", message: "Salve o acesso à Kodland em Configurações > Dados e backup para atualizar esta página." }); return; }
           const requestedPage = page;
           if (requestedPage === "agenda" && scheduleRefreshed) { refreshedRevision = revision; setStatus({ phase: "ready" }); return; }
-          if (requestedPage === "activities" && activitiesRefreshed && !correctionGroups.size) { refreshedRevision = revision; setStatus({ phase: "ready" }); return; }
-          if (requestedPage === "attendance" && attendanceRefreshed) { refreshedRevision = revision; setStatus({ phase: "ready" }); return; }
           pageFailed = false;
-          setStatus({ phase: "syncing", message: requestedPage === "agenda" ? "Atualizando a grade do Resumo…" : requestedPage === "attendance" ? "Atualizando presença…" : "Atualizando tarefas e ranking…" });
+          const firstPass = requestedPage === "attendance" ? !attendanceRefreshed : requestedPage === "activities" ? !activitiesRefreshed : true;
+          if (requestedPage === "agenda" || firstPass) setStatus({ phase: "syncing", message: requestedPage === "agenda" ? "Atualizando a grade do Resumo…" : requestedPage === "attendance" ? "Atualizando presença…" : "Atualizando tarefas e ranking…" });
           let profileError: unknown;
           const repairProfiles = async () => {
             try {
@@ -198,24 +230,32 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
           if (requestedPage === "agenda") { await synchronize(credentials, "schedule", undefined, undefined, undefined, true); if (owner()) { scheduleRefreshed = true; markSessionDone("schedule"); } if (owner()) await repairProfiles(); }
           else {
             // Refresh the group next-lesson metadata without reimporting the timetable.
-            if (requestedPage !== "attendance" && !activitiesRefreshed) await synchronize(credentials, "classroom");
+            if (requestedPage !== "attendance" && firstPass) await synchronize(credentials, "classroom");
             if (!owner() || pageRevision !== revision) return;
-            await repairProfiles();
+            if (firstPass) await repairProfiles();
             if (!owner() || pageRevision !== revision) return;
-            const groups = await readKodlandLocal(() => kodlandApi.groups(), crypto.randomUUID(), "Turmas da página", 15000);
-            const targetedGroups = requestedPage === "activities" && activitiesRefreshed ? new Map(correctionGroups) : null;
-            const remaining = groups.items.filter(item => !item.archived && (!targetedGroups || targetedGroups.has(item.external_id)));
+            // Only groups whose data can have changed (agenda-aware TTL) are requested, a few per round.
+            const [groups, lessons] = await readKodlandLocal(() => Promise.all([kodlandApi.groups(), kodlandApi.lessons()]), crypto.randomUUID(), "Turmas da página", 15000);
+            if (!owner() || pageRevision !== revision) return;
+            const domain = requestedPage;
+            const activeIds = groups.items.filter(item => !item.archived).map(item => item.external_id);
+            const stampFor = (id: string) => refreshStamp(uid, `page:corrections:${id}:${domain}`);
+            const forcedSnapshot = domain === "activities" ? new Map([...correctionGroups].filter(([id]) => activeIds.includes(id))) : new Map<string, number>();
+            const now = Date.now();
+            const due = activeIds.filter(id => groupRequestDue({ domain, groupId: id, lessons: lessons.items, lastSyncedAt: stampFor(id), now }).due);
+            const { round, deferred } = planRequestRound({ due, forced: [...forcedSnapshot.keys()], priority: priorityGroup, stamp: stampFor });
+            meterKodlandAvoided("skipped", activeIds.length - round.length - deferred.length);
             let completed = 0;
-            while (remaining.length) {
+            for (const groupId of round) {
               if (!owner() || pageRevision !== revision) return;
               if (!kodlandAutoSyncAvailable(uid)) throw new KodlandAutoSyncBusyError("A atualização aguarda a sincronização em andamento.");
-              remaining.sort((a, b) => Number(b.external_id === priorityGroup) - Number(a.external_id === priorityGroup) || refreshStamp(uid, `page:corrections:${a.external_id}:${requestedPage}`) - refreshStamp(uid, `page:corrections:${b.external_id}:${requestedPage}`));
-              const group = remaining.shift()!;
-              if (requestedPage === "activities") setStatus({ phase: "syncing", message: `Atualizando atividades: turma ${completed + 1} de ${groups.items.filter(item => !item.archived).length}…` });
-              await synchronize(credentials, "corrections", group.external_id, requestedPage, undefined, Boolean(targetedGroups));
-              if (targetedGroups && correctionGroups.get(group.external_id) === targetedGroups.get(group.external_id)) correctionGroups.delete(group.external_id);
+              setStatus({ phase: "syncing", message: `Atualizando ${domain === "attendance" ? "presença" : "atividades"}: turma ${completed + 1} de ${round.length}${deferred.length ? ` (mais ${deferred.length} na fila)` : ""}…` });
+              await synchronize(credentials, "corrections", groupId, domain, undefined, true);
+              if (forcedSnapshot.has(groupId) && correctionGroups.get(groupId) === forcedSnapshot.get(groupId)) correctionGroups.delete(groupId);
               completed++;
             }
+            clearTimeout(continuationTimer);
+            if (deferred.length) continuationTimer = setTimeout(() => { if (!disposed && page === domain) { pageRevision++; runPage(); } }, ROUND_PAUSE_MS);
           }
           if (!owner()) return;
           refreshedRevision = revision;
@@ -249,7 +289,10 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
     };
     const prioritizeGroup = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
-      if (typeof id === "string") priorityGroup = id;
+      if (typeof id !== "string") return;
+      priorityGroup = id;
+      // Opening a group checks it first; the freshness policy decides whether a request is needed.
+      if (page === "activities" || page === "attendance") { pageRevision++; runPage(); }
     };
     const correctionOpened = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
@@ -319,12 +362,16 @@ export function useKodlandAutoSync(uid: string, demo: boolean, pathname = typeof
     window.addEventListener("nexusclass:kodland-synced", requestCompleted);
     const resume = () => {
       if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      const now = Date.now();
+      // Returning from a Kodland correction tab must re-check that group right away.
+      if (now - lastResume < RESUME_THROTTLE_MS && !correctionGroups.size) return;
+      lastResume = now;
       pageRevision++; cache = null; runPage();
     };
     const first = window.setTimeout(runPage, 0);
     const interval = window.setInterval(run, 30000);
     window.addEventListener("focus", resume); window.addEventListener("online", resume); document.addEventListener("visibilitychange", resume);
-    return () => { disposed = true; attendanceTimers.forEach(clearTimeout); window.removeEventListener("nexusclass:attendance-justification-open", justificationOpened); window.removeEventListener("nexusclass:activity-correction-open", correctionOpened); window.removeEventListener("nexusclass:activity-group-open", prioritizeGroup); unsubscribe(); unsubscribePreferences(); window.removeEventListener("storage", invalidate); window.removeEventListener("nexusclass:kodland-route", routeChanged); window.removeEventListener("nexusclass:kodland-page", pageChanged); window.removeEventListener("nexusclass:kodland-synced", requestCompleted); clearTimeout(completionTimer); clearTimeout(first); clearInterval(interval); window.removeEventListener("focus", resume); window.removeEventListener("online", resume); document.removeEventListener("visibilitychange", resume); };
+    return () => { disposed = true; clearTimeout(continuationTimer); attendanceTimers.forEach(clearTimeout); window.removeEventListener("nexusclass:attendance-justification-open", justificationOpened); window.removeEventListener("nexusclass:activity-correction-open", correctionOpened); window.removeEventListener("nexusclass:activity-group-open", prioritizeGroup); unsubscribe(); unsubscribePreferences(); window.removeEventListener("storage", invalidate); window.removeEventListener("nexusclass:kodland-route", routeChanged); window.removeEventListener("nexusclass:kodland-page", pageChanged); window.removeEventListener("nexusclass:kodland-synced", requestCompleted); clearTimeout(completionTimer); clearTimeout(first); clearInterval(interval); window.removeEventListener("focus", resume); window.removeEventListener("online", resume); document.removeEventListener("visibilitychange", resume); };
     // Keep one scheduler per account; path changes arrive through the route event below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, demo]);

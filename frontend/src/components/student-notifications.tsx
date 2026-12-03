@@ -114,6 +114,9 @@ export function StudentNotificationsProvider({ uid, snapshot, onDemoChange, path
     mounted.current = true;
     metadataRevision.current++; cached.current = null;
     const reload = () => { if (document.visibilityState !== "hidden" && navigator.onLine) void refresh(); };
+    // Switching windows often fires focus and visibilitychange together: re-read at most once a minute.
+    let lastReturn = 0;
+    const reloadOnReturn = () => { const now = Date.now(); if (now - lastReturn < 60000) return; lastReturn = now; reload(); };
     const timer = window.setTimeout(reload, 0);
     const interval = window.setInterval(reload, 60000);
     const unsubscribe = subscribeStudentNotifications((change, domains) => {
@@ -133,9 +136,9 @@ export function StudentNotificationsProvider({ uid, snapshot, onDemoChange, path
       }
       else if (demo && event.key?.startsWith("nexusclass.demo.")) { clearStudentNotificationSourceCache(); metadataRevision.current++; cached.current = null; reload(); }
     };
-    window.addEventListener("focus", reload); window.addEventListener("online", reload); window.addEventListener("storage", storageChanged); document.addEventListener("visibilitychange", reload);
+    window.addEventListener("focus", reloadOnReturn); window.addEventListener("online", reload); window.addEventListener("storage", storageChanged); document.addEventListener("visibilitychange", reloadOnReturn);
     const runGeneration = generation;
-    return () => { mounted.current = false; runGeneration.current++; clearTimeout(pendingTimer.current); refreshPending.current = false; pendingForce.current = false; clearTimeout(timer); clearInterval(interval); unsubscribe(); unsubscribePreferences(); window.removeEventListener("focus", reload); window.removeEventListener("online", reload); window.removeEventListener("storage", storageChanged); document.removeEventListener("visibilitychange", reload); };
+    return () => { mounted.current = false; runGeneration.current++; clearTimeout(pendingTimer.current); refreshPending.current = false; pendingForce.current = false; clearTimeout(timer); clearInterval(interval); unsubscribe(); unsubscribePreferences(); window.removeEventListener("focus", reloadOnReturn); window.removeEventListener("online", reload); window.removeEventListener("storage", storageChanged); document.removeEventListener("visibilitychange", reloadOnReturn); };
   }, [refresh, uid, demo]);
   const value: NotificationContext = {
     settings, cases, warnings, error, loading, updated, demo, absenceTemplate, autoSync,
