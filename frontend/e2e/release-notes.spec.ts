@@ -26,5 +26,5 @@ test("atalho de novidades abre a configuração de notificações",async({page})
  await page.setViewportSize({width:320,height:700});await page.goto("/demo#settings");
  await page.getByRole("button",{name:/Notificações: \d+ pendentes/}).click();await page.getByRole("region",{name:"Notificações",exact:true}).getByRole("button",{name:/Novidades da aplicação/}).click();
  await page.getByRole("dialog",{name:"Novidades do NexusClass",exact:true}).getByRole("link",{name:"Configurar alertas e mensagem",exact:true}).click();
- await expect(page).toHaveURL(/section=notifications#settings$/);await expect(page.getByRole("tab",{name:"Notificações",exact:true})).toHaveAttribute("aria-selected","true");
+ await expect(page).toHaveURL(/section=notifications#settings$/);await expect(page.getByRole("tab",{name:"Comunicação",exact:true})).toHaveAttribute("aria-selected","true");
 });

@@ -3520,6 +3520,56 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
   .settings-content .settings-save-bar > span { font-size: .72rem; }
 }
 
+/* Settings: 4 groups, each a stack of cards with its own footer */
+.settings-page.settings-layout { grid-template-columns: 236px minmax(0, 1fr); gap: 24px; }
+.settings-menu { gap: 10px; }
+.settings-menu .settings-tabs button { align-items: center; gap: 11px; min-height: 56px; padding: 9px 10px; }
+.settings-tab-icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: rgb(106 207 255 / 4%); }
+.settings-menu button[aria-selected="true"] .settings-tab-icon { border-color: rgb(106 207 255 / 35%); background: rgb(106 207 255 / 12%); }
+.settings-tab-text { display: grid; gap: 2px; min-width: 0; }
+.settings-tab-label { color: var(--text); font-size: .86rem; font-weight: 750; }
+.settings-menu button[aria-selected="true"] .settings-tab-label { color: var(--primary); }
+.settings-tab-hint { overflow: hidden; color: var(--muted); font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
+.settings-admin-link { border-top: 1px solid var(--border); border-radius: 0 0 10px 10px; padding-top: 12px; font-size: .78rem; }
+.settings-group { display: grid; gap: 14px; min-width: 0; }
+.settings-group:focus-visible { outline: none; }
+.settings-group-heading h2 { margin: 0; font-size: 1.2rem; }
+.settings-group-heading p { margin: 4px 0 0; color: var(--muted); font-size: .84rem; }
+.settings-card { gap: 16px; padding: 18px 20px; }
+.settings-card-body { display: grid; gap: 16px; }
+.settings-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding-top: 14px; }
+.settings-card-footer > span { color: var(--muted); font-size: .78rem; }
+.settings-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.settings-subsection { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--border); padding-top: 14px; }
+.settings-subsection h4 { margin: 0; font-size: .9rem; }
+.settings-subsection > p { margin: 0; font-size: .8rem; }
+.settings-subsection > .button { width: fit-content; }
+.settings-card .settings-toggle { min-height: 56px; }
+.settings-group .account-username-form { margin: 0; }
+/* Integrations group: Kodland card on top, Slack next, then backup and CSV side by side */
+.settings-group .management-grid.data-page { padding: 0; gap: 14px; }
+.settings-group .data-page > .data-kodland-card, .settings-group .data-page > .settings-slack-card { grid-column: 1 / -1; }
+.data-kodland-card .data-sync-card { min-height: 0; border-top: 1px solid var(--border); padding: 14px 0 0; }
+.data-kodland-card .data-section-copy { display: grid; gap: 4px; }
+.data-kodland-card .data-section-copy h4 { margin: 0; font-size: .9rem; }
+.data-kodland-card .data-section-copy p { margin: 0; font-size: .8rem; }
+.settings-slack-card > section { max-width: none; margin-top: 0; }
+@media (max-width: 1050px) {
+  .settings-page.settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-menu .settings-tabs button { min-height: 52px; border-color: var(--border); }
+  .settings-admin-link { border-top: 0; border-radius: 10px; padding-top: 10px; }
+}
+@media (max-width: 720px) {
+  .settings-tab-hint { display: none; }
+  .settings-tab-icon { width: 30px; height: 30px; flex-basis: 30px; }
+  .settings-tab-label { font-size: .78rem; line-height: 1.25; }
+  .settings-menu .settings-tabs button { min-height: 48px; padding: 7px 8px; gap: 8px; }
+  .settings-card { padding: 16px; }
+  .settings-card-footer { align-items: stretch; flex-direction: column; }
+  .settings-card-footer .button, .settings-card-actions .button { width: 100%; }
+  .settings-card-actions { flex-direction: column; }
+}
+
 /* Student follow-up notifications */
 .notification-bell { position: relative; min-width: 44px; min-height: 44px; padding: 10px; flex-shrink: 0; }
 .notification-counter { position: absolute; right: -3px; top: -3px; min-width: 19px; height: 19px; padding: 1px 4px; border-radius: 999px; background: #b42318; color: #fff; font-size: 11px; line-height: 17px; }
@@ -3991,3 +4041,6 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 @media (max-width: 700px) { .payment-metrics-with-forecast { grid-template-columns: 1fr; } }
 .payment-status-options { display: grid; gap: 8px; padding: 12px; }
 .payment-status-options > .button { width: 100%; }
+.settings-slack-card > section { gap: 14px; font-size: .86rem; }
+.settings-slack-card > section > p, .settings-slack-card > section > ul { margin: 0; }
+.settings-slack-card > section > ul { padding-left: 18px; font-size: .78rem; }

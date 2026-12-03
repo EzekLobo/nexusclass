@@ -5,7 +5,7 @@ import { pauseKodlandAutoSync } from "@/lib/kodland-sync-lock";
 import { reportOperation } from "@/lib/operation-log-client";
 import { watchKodlandSync, KodlandSyncWaitError } from "@/lib/kodland-sync-client";
 
-import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
+import { type ChangeEvent, type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Database, Download, RefreshCw, Upload } from "lucide-react";
 import { useAuthUser } from "@/components/auth-user-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -44,7 +44,7 @@ export interface DataDemoAdapter {
   kodlandEnabled?: boolean;
 }
 
-export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
+export function DataContent({ demo, kodlandControl, afterSync, kodlandEnabled: kodlandEnabledSetting }: { demo?: DataDemoAdapter; kodlandControl?: ReactNode; afterSync?: ReactNode; kodlandEnabled?: boolean }) {
   const [payload, setPayload] = useState<Record<string, unknown> | null>(null);
   const [preview, setPreview] = useState<ImportReport | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -65,7 +65,7 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
   const [localCopyActive, setLocalCopyActive] = useState<boolean | null>(null);
   const [backupInfo, setBackupInfo] = useState<{ saved_at: string } | null>(null);
   const [restoring, setRestoring] = useState(false);
-  const kodlandEnabled = demo ? demo.kodlandEnabled === true : storedKodlandEnabled;
+  const kodlandEnabled = kodlandEnabledSetting ?? (demo ? demo.kodlandEnabled === true : storedKodlandEnabled);
   useEffect(() => {
     if (demo || !syncOpen) return;
     const uid = getFirebaseAuth().currentUser?.uid;
@@ -376,26 +376,28 @@ export function DataContent({ demo }: { demo?: DataDemoAdapter }) {
         </form>
       </Modal>}
 
-      <section className="page-heading">
-        <p className="eyebrow">Privacidade e backup</p>
-        <h1>Dados e backup</h1>
-      </section>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
 
-      {(kodlandEnabled || integrationUnavailable || !demo) && <section className="panel data-sync-card" data-tour="data-sync">
-        <div className="data-section-copy">
-          <h2><RefreshCw size={19} aria-hidden="true" /> Sincronização Kodland</h2>
-          {!demo && backupInfo && <p className="muted">Último backup automático: {backupDate.format(new Date(backupInfo.saved_at))}.</p>}
-          {!demo && localCopyActive === false && <p className="muted">Este navegador ainda não tem a cópia dos dados da Kodland.{backupInfo ? " Restaure o backup ou sincronize." : " Sincronize para criá-la."}</p>}
-        </div>
-        <div className="form-actions data-sync-actions">
-          {!demo && localCopyActive === false && backupInfo && <Button type="button" className="button-ghost" disabled={busy || restoring} onClick={() => void restoreBackup()}>{restoring ? "Restaurando…" : "Restaurar do backup"}</Button>}
-          <Button type="button" disabled={busy || restoring} onClick={openSync}>
-            Sincronizar tudo
-          </Button>
+      {(kodlandControl || kodlandEnabled || integrationUnavailable || !demo) && <section id="settings-card-kodland" className="panel settings-section settings-card data-kodland-card" aria-labelledby="kodland-card-title" data-tour="data-sync">
+        <div className="settings-section-heading"><span className="settings-section-icon"><RefreshCw size={19} aria-hidden="true" /></span><div><h3 id="kodland-card-title">Kodland</h3><p>Turmas, cronograma, presença e atividades importados da plataforma.</p></div></div>
+        {kodlandControl}
+        <div className="data-sync-card">
+          <div className="data-section-copy">
+            <h4>Sincronização Kodland</h4>
+            {!demo && backupInfo && <p className="muted">Último backup automático: {backupDate.format(new Date(backupInfo.saved_at))}.</p>}
+            {!demo && localCopyActive === false && <p className="muted">Este navegador ainda não tem a cópia dos dados da Kodland.{backupInfo ? " Restaure o backup ou sincronize." : " Sincronize para criá-la."}</p>}
+            {(demo || localCopyActive !== false) && !backupInfo && <p className="muted">Atualiza a cópia deste navegador com os dados mais recentes.</p>}
+          </div>
+          <div className="form-actions data-sync-actions">
+            {!demo && localCopyActive === false && backupInfo && <Button type="button" className="button-ghost" disabled={busy || restoring} onClick={() => void restoreBackup()}>{restoring ? "Restaurando…" : "Restaurar do backup"}</Button>}
+            <Button type="button" disabled={busy || restoring || !kodlandEnabled} title={kodlandEnabled ? undefined : "Ative a integração para sincronizar"} onClick={openSync}>
+              Sincronizar tudo
+            </Button>
+          </div>
         </div>
       </section>}
+      {afterSync}
 
       <section className="panel data-backup-card" aria-label="Backup completo">
         <div className="data-backup-heading">

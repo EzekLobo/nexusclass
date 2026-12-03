@@ -7,7 +7,7 @@ for (const width of [320, 390, 1440]) {
     const privateCalls: string[] = [];
     page.on("request", request => { if (/firestore.googleapis|identitytoolkit|\/api\/kodland/.test(request.url())) privateCalls.push(request.url()); });
     await page.goto("/demo#settings");
-    await expect(page.getByRole("tab", { name: "Notificações", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Comunicação", exact: true })).toBeVisible();
     // A real demo occurrence and its assigned activities form the fixture.
     await page.evaluate(() => {
       const raw = JSON.parse(localStorage.getItem("nexusclass.demo.v2")!);
@@ -19,14 +19,14 @@ for (const width of [320, 390, 1440]) {
       localStorage.setItem("nexusclass.demo.v2", JSON.stringify(raw));
     });
     await page.reload();
-    await page.getByRole("tab", { name: "Notificações", exact: true }).click();
+    await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
     await page.getByRole("checkbox", { name: "Ativar notificações", exact: true }).check();
     await page.getByLabel("Acompanhar aulas a partir de").fill("2020-01-01");
     await page.getByRole("button", { name: "Ver prévia", exact: true }).click();
     await expect(page.getByText(/Prévia: [1-9]/)).toBeVisible();
-    await page.getByRole("button", { name: "Salvar notificações", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar alertas", exact: true }).click();
     await expect(page.getByText("Regras de notificações salvas.")).toBeVisible();
-    await page.getByRole("tab", { name: "Mensagens", exact: true }).click();
+    await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
     await page.getByRole("textbox", { name: "Mensagem de atividades", exact: true }).fill("Olá, {responsavel}! {aluno}: {atividades} — {aula}.");
     await page.getByRole("button", { name: "Salvar mensagens", exact: true }).click();
     await expect(page.getByText("Mensagens salvas.", { exact: true })).toBeVisible();
@@ -69,7 +69,7 @@ for (const width of [320, 390, 1440]) {
 
 test("falta sem contato permite cadastrar responsável e regulariza no histórico", async ({ page }) => {
   await page.goto("/demo#settings");
-  await expect(page.getByRole("tab", { name: "Notificações", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Comunicação", exact: true })).toBeVisible();
   await page.evaluate(() => {
     const raw = JSON.parse(localStorage.getItem("nexusclass.demo.v2")!);
     const snapshot = raw.snapshot;
@@ -82,10 +82,10 @@ test("falta sem contato permite cadastrar responsável e regulariza no históric
     localStorage.setItem("nexusclass.demo.v2", JSON.stringify(raw));
   });
   await page.reload();
-  await page.getByRole("tab", { name: "Notificações", exact: true }).click();
+  await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
   await page.getByRole("checkbox", { name: "Ativar notificações", exact: true }).check();
   await page.getByLabel("Acompanhar aulas a partir de").fill("2020-01-01");
-  await page.getByRole("button", { name: "Salvar notificações", exact: true }).click();
+  await page.getByRole("button", { name: "Salvar alertas", exact: true }).click();
   await expect(page.getByText("Regras de notificações salvas.")).toBeVisible();
   await page.getByRole("button", { name: /Notificações: \d+ pendentes/ }).click();
   const dialog = page.getByRole("region", { name: "Notificações", exact: true });

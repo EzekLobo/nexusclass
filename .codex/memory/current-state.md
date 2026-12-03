@@ -1,3 +1,15 @@
+## Configurações em 4 grupos — 03/12/2026 (branch feat/settings-reorg, base feat/classes-sync-ux)
+
+- `components/settings-page.tsx`: abas Conta, Aulas e agenda (padrões + disponibilidade),
+  Comunicação (modelos de mensagem + alertas) e Integrações e dados (Kodland com toggle que salva
+  na hora + sincronização, Slack embutido, backup, CSV). Cada cartão tem rodapé próprio de salvar.
+- Links antigos (`#data`, `#notifications`, `?section=message`, `/settings/slack`) passam por
+  `resolveSettingsSection` e rolam até o cartão (`settings-card-*`). `/settings/slack` só redireciona.
+- `DataContent` não tem mais título de página; recebe `kodlandControl`, `afterSync`, `kodlandEnabled`.
+- E2E de correções/presença (`activity-whatsapp`, `pending-activities`, `ui-quality` presença,
+  `student-notifications` prévia) falham depois do trecho de configurações, em seletores antigos de
+  Turmas/correções (ex.: `/demo#corrections` cai em Turmas). Não verificado na base.
+
 ## Tela de Turmas: atualização e ranking — 03/12/2026 (branch feat/classes-sync-ux)
 
 - Atualização manual e "Tentar novamente" recarregam em segundo plano (`load(true, …)`), sem

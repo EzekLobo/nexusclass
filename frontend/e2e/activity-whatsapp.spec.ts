@@ -3,11 +3,10 @@ import { expect, test } from "@playwright/test";
 for (const width of [1440, 390, 320]) test(`WhatsApp dos responsáveis funciona em compacto e agrupamentos em ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/demo#settings");
-  await page.getByRole("tab", { name: "Integrações", exact: true }).click();
-  await page.getByText("Kodland", { exact: true }).click();
+  await page.getByRole("tab", { name: "Integrações e dados", exact: true }).click();
+  await page.getByText("Integração ativa", { exact: true }).click();
   await expect(page.getByRole("checkbox", { name: /Kodland/ })).toBeChecked();
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page.getByText("Configurações salvas.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Integração Kodland ativada.", { exact: true })).toBeVisible();
   await page.goto("/demo#corrections");
   await page.getByRole("button", { name: "Compacto", exact: true }).click();
   const group = page.locator("details.compact-activities-class").filter({ hasText: "DEMO_PY_SEG-19" });

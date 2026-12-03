@@ -248,10 +248,9 @@ for (const width of [320, 390, 520, 768]) {
   test(`presença mantém filtro, busca e atualização separados (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/demo#settings");
-    await page.getByRole("tab", { name: "Integrações", exact: true }).click();
-    await page.getByText("Kodland", { exact: true }).click();
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
-    await expect(page.getByText("Configurações salvas.", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Integrações e dados", exact: true }).click();
+    await page.getByText("Integração ativa", { exact: true }).click();
+    await expect(page.getByText("Integração Kodland ativada.", { exact: true })).toBeVisible();
       await page.getByRole("link", { name: "Turmas", exact: true }).click();
     await page.getByRole("tab", { name: "Presença", exact: true }).click();
     const controls = [page.getByRole("button", { name: "Abrir filtros" }), page.getByRole("button", { name: "Abrir busca" }), page.getByRole("button", { name: "Atualizar correções", exact: true })];
@@ -286,10 +285,9 @@ test("controles do resumo e configurações preservam o tema escuro", async ({ p
   }
   await page.screenshot({ path: "/tmp/nexus-resumo-390.png", fullPage: true });
   await page.goto("/demo#settings");
-  await page.getByRole("tab", { name: "Integrações", exact: true }).click();
-  await page.getByText("Kodland", { exact: true }).click();
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page.getByText("Configurações salvas.", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Integrações e dados", exact: true }).click();
+  await page.getByText("Integração ativa", { exact: true }).click();
+  await expect(page.getByText("Integração Kodland ativada.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Turmas", exact: true }).click();
   const summary = page.locator(".compact-activities-class .correction-class-heading").first();
   const copy = await summary.locator(".compact-class-copy").boundingBox();
