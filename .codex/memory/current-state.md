@@ -1981,3 +1981,8 @@ e estilos privados, sem autenticação, telemetria ou chamadas de APIs na demo.
 - Enunciado e rubrica são reaproveitados no modal entre alunos com o mesmo ID oficial de tarefa no link learn.kodland.org. Entrega e confirmação nunca são compartilhadas. Templates são somente da sessão/conta; editar template invalida confirmação dos pares sem sugestão gerada.
 - Coleta automática completa permanece bloqueada: endpoints comprovados em docs/kodland-endpoints.md e sync/route.ts fornecem catálogo, status e links, mas não comprovam conteúdo integral da entrega e critérios oficiais. Não foi inventado endpoint nem tratado link como entrega.
 - Verificado: typecheck e 2 regressões de identidade de tarefa passaram. Sem commit; alterações prévias e .env preservados. Próximo passo exige resposta autenticada oficial da tela de correção contendo enunciado/entrega e identificação de seu serviço de origem.
+## Repetição individual de contatos Kodland — 03/12/2026
+
+- Os modais de aluno e mensagem em Turmas/Acompanhamento ganharam `Atualizar contato`, que consulta somente o perfil aberto e informa quando a Kodland não possui telefone cadastrado.
+- Causa corrigida: falhas transitórias do endpoint de perfil eram convertidas em sucesso vazio e bloqueavam nova tentativa automática por até 6 h; agora a falha é propagada. A carteira de aulas é independente e sua indisponibilidade não descarta um contato já retornado.
+- Verificação focada: rota de profiles, orçamento de repetição, componente do modal, typecheck e lint. Validação autenticada em produção ainda pendente.

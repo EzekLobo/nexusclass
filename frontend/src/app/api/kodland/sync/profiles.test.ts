@@ -5,7 +5,7 @@ import { POST } from "./route";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetKodlandTokenCache(); });
 
-function provider(balance: unknown, fail = false) {
+function provider(balance: unknown, fail = false, profileFail = false) {
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test");
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   const fetch = vi.fn(async (input: string | URL | Request) => {
@@ -14,7 +14,7 @@ function provider(balance: unknown, fail = false) {
     if (url.includes("/login")) return Response.json({ access_token: `header.${Buffer.from(JSON.stringify({ user_id: 22 })).toString("base64url")}.signature` });
     if (url.includes("get_teachers_groups")) return Response.json({ results: [{ id: "g", title: "Roblox", course: { id: "1192" } }], next: null });
     if (url.includes("get_students_main_data")) return Response.json([{ main_info: { student_id: "s", full_name: "Ana Silva", status: "active" }, progress_info: [] }]);
-    if (url.includes("get_general_info_for_student_backoffice_page")) return Response.json({ student_first_name: "Ana", student_last_name: "Silva", parent_phone: "5511999991234", student_phone: "5511988884321" });
+    if (url.includes("get_general_info_for_student_backoffice_page")) return profileFail ? Response.json({}, { status: 503 }) : Response.json({ student_first_name: "Ana", student_last_name: "Silva", parent_phone: "5511999991234", student_phone: "5511988884321" });
     // Match production: the wallet is a v1 endpoint, while v2 returns 404.
     if (url.includes("/api/v2/balance/")) return Response.json({}, { status: 404 });
     if (url.includes("/api/v1/balance/")) return fail ? Response.json({}, { status: 403 }) : Response.json(balance);
@@ -34,8 +34,15 @@ it.each([0, 12, -2])("returns the official default wallet balance %s in the stud
   expect(fetch.mock.calls.some(([url]) => String(url).includes("/api/v2/balance/"))).toBe(false);
 });
 
-it("reports a wallet request failure instead of claiming that profiles were updated", async () => {
+it("keeps a retrieved contact when the independent wallet request fails", async () => {
   provider(null, true);
+  const response = await POST(request());
+  expect(response.status).toBe(200);
+  expect((await response.json()).students).toMatchObject([{ external_id: "s", phone: "5511999991234" }]);
+});
+
+it("does not report success when the contact profile request fails", async () => {
+  provider({ balance: 2 }, false, true);
   const response = await POST(request());
   expect(response.status).toBeGreaterThanOrEqual(400);
   expect(await response.json()).not.toHaveProperty("students");

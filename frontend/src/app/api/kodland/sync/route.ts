@@ -545,9 +545,9 @@ async function get(path: string, token: string, version: "v1" | "v2" = "v2") {
   throw new SyncFailure("kodland_unavailable", 503);
 }
 
-async function getOptional(path: string, token: string) {
+async function getOptional(path: string, token: string, version: "v1" | "v2" = "v2") {
   try {
-    return await get(path, token);
+    return await get(path, token, version);
   } catch {
     return null;
   }
@@ -828,14 +828,20 @@ async function studentsWithProfiles(
   return mapWithConcurrency(students, KODLAND_CONCURRENCY, async (student) => {
       let profileData = cache.get(student.external_id);
       if (!profileData) {
-        const profile = await getOptional(
+        // Contact is the primary result of this scope. Do not turn a transient
+        // profile failure into a successful refresh with an empty phone.
+        const profile = await get(
           `students/${student.external_id}/get_general_info_for_student_backoffice_page/`,
           token,
         );
-        // A failed balance request must surface for retry, not report a successful profile refresh.
-        // The official wallet client uses Backoffice v1; v2 has no balance route (404).
-        const balance = await get(`balance/?id=${encodeURIComponent(student.external_id)}&lesson_type=DEFAULT_LESSON`, token, "v1");
-        const credits = parseStudentLessonCredits(balance);
+        // Contact and wallet are independent provider resources. A wallet
+        // outage must not discard a contact that was already retrieved.
+        const balance = await getOptional(
+          `balance/?id=${encodeURIComponent(student.external_id)}&lesson_type=DEFAULT_LESSON`,
+          token,
+          "v1",
+        );
+        const credits = balance === null ? null : parseStudentLessonCredits(balance);
         profileData = { student: parseStudentContact(profile), ...(credits !== null ? { credits, creditsAt: new Date().toISOString() } : {}) };
         cache.set(student.external_id, profileData);
       }

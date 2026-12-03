@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120311, date: "2026-12-03", title: "Nova tentativa para contatos",
+    description: "Nos modais de perfil e mensagem de cada aluno Kodland, Atualizar contato consulta novamente somente aquele aluno quando o telefone do responsável não tiver sido carregado.",
+    href: "/classes", action: "Abrir alunos",
+  },
+  {
     version: 2026120310, date: "2026-12-03", title: "Configurações em quatro grupos",
     description: "As configurações ficaram em Conta, Aulas e agenda, Comunicação e Integrações e dados. Cada cartão tem o próprio botão de salvar, e a Kodland reúne ativação e sincronização no mesmo lugar, junto do Slack e do backup.",
     href: "/settings", action: "Abrir configurações",

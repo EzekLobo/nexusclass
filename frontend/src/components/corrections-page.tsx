@@ -108,7 +108,7 @@ export type CompactActivityClass = {
   rows: CompactActivityRow[];
 };
 export type CompactActivitiesModel = CompactActivityClass[];
-type WhatsAppDraft = { studentName: string; phone: string; message: string; guardian?: boolean; studentPhone?: string; guardianPhone?: string; phoneEdited?: boolean; activityTarget?: ActivityTarget };
+type WhatsAppDraft = { studentName: string; phone: string; message: string; guardian?: boolean; studentPhone?: string; guardianPhone?: string; phoneEdited?: boolean; activityTarget?: ActivityTarget; contactStudentId?: string };
 export function refreshWhatsAppDraftContact(draft: WhatsAppDraft, student: Pick<KodlandStudent, "phone" | "student_phone">): WhatsAppDraft {
   const guardianPhone = student.phone || draft.guardianPhone || "";
   const studentPhone = student.student_phone || draft.studentPhone || "";
@@ -665,7 +665,7 @@ export function AttendanceClassGrid({
               aria-label={`Preparar mensagem sobre ${lessonCode} de ${history.name} no WhatsApp`}
               title={phone ? `${title} · ${column.title} · Preparar mensagem` : `${title} · ${column.title} · Telefone não cadastrado`}
               disabled={!phone && !history.student?.student_phone}
-              onClick={() => onWhatsApp({ studentName: history.name, phone: phone || history.student?.student_phone || "", guardian: Boolean(phone), guardianPhone: phone, studentPhone: history.student?.student_phone ?? "", message: attendanceMessage(history, item, lessons.find((lesson) => lesson.id === column.key), lessons) })}
+              onClick={() => onWhatsApp({ studentName: history.name, phone: phone || history.student?.student_phone || "", guardian: Boolean(phone), guardianPhone: phone, studentPhone: history.student?.student_phone ?? "", contactStudentId: history.student?.external_id, message: attendanceMessage(history, item, lessons.find((lesson) => lesson.id === column.key), lessons) })}
             >{lessonCode}</button><a href="https://bo.kodland.org/" target="_blank" rel="noreferrer" aria-label={`Abrir Kodland para justificar falta de ${history.name}`} title="Abrir Kodland para justificar falta" className="attendance-justify-link" onClick={() => window.dispatchEvent(new CustomEvent("nexusclass:attendance-justification-open", { detail: item.external_class_id }))}>↗</a></span>;
             return <div className={className} role="cell" aria-label={item ? `${lessonCode}: ${attendanceStatusLabel(item.status)}` : `${lessonCode}: sem registro`} key={column.key} title={title}>{lessonCode}</div>;
           })}
@@ -772,7 +772,7 @@ export function CompactActivitiesGrid({
   const creditFor = (student?: KodlandStudent) => student && typeof student.lesson_credits_remaining === "number" ? `${new Intl.NumberFormat("pt-BR").format(student.lesson_credits_remaining)} aulas` : "Não informado";
   const openStudent = (row: CompactActivityRow) => { const student = row.student ?? row.manualStudent; setSelected(student ? { ...student, student_phone: contactOverrides[student.id] ?? student.student_phone } : null); };
   const studentSummary = (row: CompactActivityRow, classKey: string) => <div className="activity-student-heading"><div className="compact-student-profile"><button type="button" className="compact-student-name" onClick={() => openStudent(row)} disabled={!row.student && !row.manualStudent} aria-label={`Informações de ${row.name}`} title={row.name}>{row.rank ? `${row.rank}º · ` : ""}{row.name.trim().split(/\s+/).filter((_, index, parts) => index === 0 || index === parts.length - 1).join(" ")}</button>{pointsFor(row) !== null && <small>{new Intl.NumberFormat("pt-BR").format(pointsFor(row)!)} pts</small>}{row.student && <small className="student-lesson-credits" aria-label={`Créditos de ${row.name}: ${creditFor(row.student)}`} title="Saldo global de aulas na Kodland">Créditos: {creditFor(row.student)}</small>}</div><WelcomeContact name={row.name} phone={row.student?.phone || row.manualStudent?.phone || ""} className={model.find(item => item.key === classKey)?.name} />{contactButton?.(classKey, row.key, row.name)}</div>;
-  return <><RankingExportModal target={rankingExport} onClose={() => setRankingExport(null)} /><Modal open={Boolean(selected)} title={selected?.name ?? "Aluno"} onClose={() => setSelected(null)}>{selected && <div className="student-profile"><dl>{[["Status", "status" in selected ? selected.status : selected.active ? "Ativo" : "Inativo"], ["Pontuação", "progress_summary" in selected ? `${kodlandStudentPoints(selected.progress_summary)} pts` : "Não informado"], ["Saldo de aulas", "progress_summary" in selected ? creditFor(selected) : "Não informado"], ["Progresso", "progress_summary" in selected ? selected.progress_summary : ""]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><StudentContactFields key={selected.id} student={selected} demo={Boolean(demo)} onSaved={phone => { setContactOverrides(current => ({ ...current, [selected.id]: phone })); setSelected(current => current ? { ...current, student_phone: phone } : current); }} /></div>}</Modal><div ref={activitiesRoot} className="correction-class-list compact-activities-list" aria-label="Alunos e atividades por turma">
+  return <><RankingExportModal target={rankingExport} onClose={() => setRankingExport(null)} /><Modal open={Boolean(selected)} title={selected?.name ?? "Aluno"} onClose={() => setSelected(null)}>{selected && <div className="student-profile"><dl>{[["Status", "status" in selected ? selected.status : selected.active ? "Ativo" : "Inativo"], ["Pontuação", "progress_summary" in selected ? `${kodlandStudentPoints(selected.progress_summary)} pts` : "Não informado"], ["Saldo de aulas", "progress_summary" in selected ? creditFor(selected) : "Não informado"], ["Progresso", "progress_summary" in selected ? selected.progress_summary : ""]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><StudentContactFields key={selected.id} student={selected} demo={Boolean(demo)} onSaved={phone => { setContactOverrides(current => ({ ...current, [selected.id]: phone })); setSelected(current => current ? { ...current, student_phone: phone } : current); }} onContactRefreshed={phone => setSelected(current => current && "external_id" in current ? { ...current, phone } : current)} /></div>}</Modal><div ref={activitiesRoot} className="correction-class-list compact-activities-list" aria-label="Alunos e atividades por turma">
     {model.filter(item => !hidden.includes(item.key)).map((original) => {
       const classModel = { ...original, name: names[original.key] || original.name };
       const isPending = mode === "pending";
@@ -942,6 +942,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
   const [attendanceFilter, setAttendanceFilter] = useState<AttendanceFilter>("ALL");
   const [openAttendanceClasses, setOpenAttendanceClasses] = useState<Set<string>>(() => new Set());
   const [storedWhatsAppDraft, setWhatsAppDraft] = useState<WhatsAppDraft | null>(null);
+  const [refreshingDraftContact, setRefreshingDraftContact] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(!demo && !cached);
@@ -1283,6 +1284,24 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
     return refreshWhatsAppDraftContact(current, student);
   })();
 
+  async function refreshWhatsAppContact() {
+    const studentId = whatsAppDraft?.contactStudentId;
+    if (!studentId || refreshingDraftContact) return;
+    setRefreshingDraftContact(true); setError("");
+    try {
+      const credentials = await restoreKodlandCredentials();
+      if (!credentials) throw new Error("Salve as credenciais da Kodland em Configurações antes de atualizar o contato.");
+      await kodlandApi.sync(credentials.username.trim(), credentials.password, "profiles", { profileStudentIds: [studentId] });
+      const result = await kodlandApi.students();
+      const refreshed = result.items.find(item => item.external_id === studentId || item.id === studentId);
+      setStudents(current => reuseSyncedRows(current, result.items));
+      setWhatsAppDraft(current => current ? refreshWhatsAppDraftContact(current, { phone: refreshed?.phone ?? "", student_phone: refreshed?.student_phone ?? "" }) : current);
+      setNotice(refreshed?.phone ? "Contato atualizado pela Kodland." : "A Kodland respondeu, mas não informou um contato para este aluno.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível atualizar o contato. Tente novamente.");
+    } finally { setRefreshingDraftContact(false); }
+  }
+
   function contactButton(classKey: string, studentKey: string, name: string) {
     const student = classKey.startsWith("manual:")
       ? manualStudents.find((item) => item.id === studentKey)
@@ -1291,7 +1310,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
     const classId = classKey.slice(classKey.indexOf(":") + 1);
     const alert = notifications?.cases.find(item => needsNotificationContact(item) && item.notification.source === source && item.notification.class_id === classId && item.notification.student_id === studentKey && item.notification.category !== "absence");
     const message = alert ? notificationMessage(alert.notification, notifications?.settings?.activity_message_template ?? DEFAULT_ACTIVITY_MESSAGE) : `Olá! Sou o professor de ${name}. Gostaria de conversar sobre as atividades e o acompanhamento das aulas.`;
-    return <button type="button" className="activity-whatsapp-button" aria-label={`Mensagem para ${name}`} title={`WhatsApp de ${name}`} onClick={() => setWhatsAppDraft({ studentName: name, phone: student?.phone ?? "", guardian: true, guardianPhone: student?.phone ?? "", studentPhone: demo && student ? localStorage.getItem(`nexusclass.demo.student-phone.${student.id}`) ?? student.student_phone ?? "" : student?.student_phone ?? "", message, activityTarget: { source, class_id: classId, student_id: studentKey } })}>
+    return <button type="button" className="activity-whatsapp-button" aria-label={`Mensagem para ${name}`} title={`WhatsApp de ${name}`} onClick={() => setWhatsAppDraft({ studentName: name, phone: student?.phone ?? "", guardian: true, guardianPhone: student?.phone ?? "", studentPhone: demo && student ? localStorage.getItem(`nexusclass.demo.student-phone.${student.id}`) ?? student.student_phone ?? "" : student?.student_phone ?? "", message, activityTarget: { source, class_id: classId, student_id: studentKey }, contactStudentId: source === "kodland" ? studentKey : undefined })}>
       <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.9 11.9 0 0 0 12 0C5.4 0 0 5.4 0 12c0 2.1.5 4.2 1.6 6L0 24l6.2-1.6A12 12 0 0 0 12 24c6.6 0 12-5.4 12-12 0-3.2-1.2-6.2-3.5-8.5ZM12 22a10 10 0 0 1-5.1-1.4l-.4-.2-3.7 1 1-3.6-.3-.4A10 10 0 1 1 12 22Zm5.5-7.5c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.2l-1 1.2c-.2.2-.4.2-.7.1-1.8-.9-3-1.6-4.2-3.6-.3-.5.3-.5.9-1.8.1-.2 0-.4 0-.6L7.8 6.5c-.2-.5-.4-.4-.7-.4h-.6c-.2 0-.6.1-.9.4-.3.4-1.2 1.2-1.2 2.9s1.3 3.3 1.5 3.5c.2.2 2.5 3.8 6 5.3 2.2.9 3.1 1 4.2.8.7-.1 1.8-.8 2.1-1.5.2-.8.2-1.4.2-1.5-.1-.2-.3-.3-.6-.5Z" /></svg>
     </button>;
   }
@@ -1304,6 +1323,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
           <p className="muted">Revise a mensagem para {whatsAppDraft.studentName} antes de enviar.</p>
           <label className="field">Enviar mensagem para<select className="input" value={whatsAppDraft.guardian === false ? "student" : "guardian"} onChange={event => setWhatsAppDraft(current => current ? { ...current, phoneEdited: false, guardian: event.target.value === "guardian", phone: (event.target.value === "guardian" ? whatsAppDraft.guardianPhone : whatsAppDraft.studentPhone) ?? "" } : current)}><option value="guardian">Responsável / contato cadastrado</option><option value="student">Aluno</option></select></label>
           <label className="field">{whatsAppDraft.guardian ? "WhatsApp do responsável" : "Número do WhatsApp"}<Input type="tel" inputMode="tel" autoComplete="off" placeholder="DDD e número" value={whatsAppDraft.phone} onChange={(event) => setWhatsAppDraft((current) => current ? { ...current, phone: event.target.value, phoneEdited: true } : current)} /></label>
+          {whatsAppDraft.contactStudentId && <Button type="button" className="button-ghost" disabled={refreshingDraftContact} aria-busy={refreshingDraftContact} onClick={() => void refreshWhatsAppContact()}><RefreshCw size={17} aria-hidden="true" className={refreshingDraftContact ? "sync-icon-spinning" : undefined} /> {refreshingDraftContact ? "Atualizando contato…" : "Atualizar contato"}</Button>}
           {!whatsAppDraft.phone.trim() && <p className="muted">{whatsAppDraft.guardian ? "Telefone do responsável não cadastrado. Informe o número para enviar." : "Informe o número para enviar."}</p>}
           {whatsAppDraft.activityTarget && notifications && <ActivityMissingList key={`${whatsAppDraft.activityTarget.source}:${whatsAppDraft.activityTarget.class_id}:${whatsAppDraft.activityTarget.student_id}`} target={whatsAppDraft.activityTarget} loadSource={notifications.activitySource} onInsert={(block, previous) => setWhatsAppDraft(current => current ? { ...current, message: previous && current.message.includes(previous) ? current.message.replace(previous, block) : `${current.message.trimEnd()}\n\n${block}` } : current)} />}
           <label className="field">Mensagem
