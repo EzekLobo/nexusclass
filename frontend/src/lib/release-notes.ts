@@ -10,6 +10,16 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120302, date: "2026-12-03", title: "Ranking da turma em imagem",
+    description: "No menu de cada turma, Exportar ranking gera uma imagem com os alunos ativos, primeiro e último nome e pontuação, pronta para copiar, baixar ou compartilhar no grupo da turma.",
+    href: "/classes?tab=activities", action: "Abrir turmas",
+  },
+  {
+    version: 2026120301, date: "2026-12-03", title: "Atualização de turmas sem perder a lista",
+    description: "Ao atualizar atividades ou presença, a lista continua na tela com as turmas abertas, a etapa em andamento aparece numa linha curta e a tela informa há quanto tempo os dados foram atualizados.",
+    href: "/classes?tab=activities", action: "Abrir turmas",
+  },
+  {
     version: 2026120201, date: "2026-12-02", title: "Dados da Kodland só no navegador",
     description: "Turmas, alunos, presença, atividades, agenda, extras e folha passam a ser lidos direto da Kodland para a cópia deste navegador, sem gravar no banco a cada atualização. O banco guarda seus dados próprios, o catálogo de cursos e um backup automático diário da cópia; em um navegador novo, Dados e backup oferece restaurar essa cópia. A navegação entre telas ficou mais leve porque a sessão não é recarregada a cada clique.",
     href: "/settings#data", action: "Abrir Dados e backup",

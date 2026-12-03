@@ -16,7 +16,10 @@ import { subscribeStudentNotifications } from "@/lib/student-notification-store"
 import { notificationMessage, needsNotificationContact, DEFAULT_ACTIVITY_MESSAGE } from "@/lib/student-notification-rules";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House } from "lucide-react";
+import { freshnessLabel, markViewRefreshed, viewRefreshedAt } from "@/lib/view-freshness";
+import { MessageCircle, RefreshCw, List, LayoutGrid, Filter, Search, X, ClipboardCheck, Users, Presentation, FileText, BookOpen, Info, MoreVertical, ChevronDown, Percent, Settings, EyeOff, House, Trophy } from "lucide-react";
+import { RankingExportModal, type RankingExportTarget } from "@/components/ranking-export";
+import type { RankingEntry } from "@/lib/ranking-image";
 import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input, StatusBadge } from "@/components/ui";
 import { Modal } from "@/components/modal";
@@ -94,6 +97,8 @@ export type CompactActivityClass = {
   currentLessonNumber?: number;
   completionPercent?: number | null;
   pendingCount?: number;
+  /** Active Kodland students with points, independent of view filters. */
+  ranking?: RankingEntry[];
   activityCompletion?: { done: number; total: number; unknown: number; percent: number | null };
   columns: CompactActivityColumn[];
   rows: CompactActivityRow[];
@@ -367,6 +372,7 @@ export function compactActivitiesModel({
     totalLessons: draft.totalLessons,
     currentLessonNumber: draft.currentLessonNumber,
     completionPercent: draft.totalLessons && draft.currentLessonNumber != null ? Math.round(draft.currentLessonNumber * 100 / draft.totalLessons) : null,
+    ranking: [...draft.rows.values()].filter(row => row.rank != null).map(row => ({ name: row.name, points: row.points ?? 0 })),
     pendingCount: [...draft.rows.values()].reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0),
     columns: [...draft.columns.values()].sort((first, second) => first.sortKey.localeCompare(second.sortKey, "pt-BR")),
     rows: [...draft.rows.values()].filter(row => !pendingOnly || Object.keys(row.cells).length > 0).sort((first, second) => (first.rank ?? Infinity) - (second.rank ?? Infinity) || first.name.localeCompare(second.name, "pt-BR")),
@@ -699,6 +705,7 @@ export function CompactActivitiesGrid({
     return () => { cancelAnimationFrame(frame); ignoreScroll.current = false; };
   }, [openClassKey, mode, moduleLimits]);
   const [openClassMenu, setOpenClassMenu] = useState<string | null>(null);
+  const [rankingExport, setRankingExport] = useState<RankingExportTarget | null>(null);
   const [editingClassKey, setEditingClassKey] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [names, setNames] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("nexusclass.integrated-class-names") ?? "{}"); } catch { return {}; } });
@@ -731,7 +738,7 @@ export function CompactActivitiesGrid({
   const creditFor = (student?: KodlandStudent) => student && typeof student.lesson_credits_remaining === "number" ? `${new Intl.NumberFormat("pt-BR").format(student.lesson_credits_remaining)} aulas` : "Não informado";
   const openStudent = (row: CompactActivityRow) => { const student = row.student ?? row.manualStudent; setSelected(student ? { ...student, student_phone: contactOverrides[student.id] ?? student.student_phone } : null); };
   const studentSummary = (row: CompactActivityRow, classKey: string) => <div className="activity-student-heading"><div className="compact-student-profile"><button type="button" className="compact-student-name" onClick={() => openStudent(row)} disabled={!row.student && !row.manualStudent} aria-label={`Informações de ${row.name}`} title={row.name}>{row.rank ? `${row.rank}º · ` : ""}{row.name.trim().split(/\s+/).filter((_, index, parts) => index === 0 || index === parts.length - 1).join(" ")}</button>{pointsFor(row) !== null && <small>{new Intl.NumberFormat("pt-BR").format(pointsFor(row)!)} pts</small>}{row.student && <small className="student-lesson-credits" aria-label={`Créditos de ${row.name}: ${creditFor(row.student)}`} title="Saldo global de aulas na Kodland">Créditos: {creditFor(row.student)}</small>}</div><WelcomeContact name={row.name} phone={row.student?.phone || row.manualStudent?.phone || ""} className={model.find(item => item.key === classKey)?.name} />{contactButton?.(classKey, row.key, row.name)}</div>;
-  return <><Modal open={Boolean(selected)} title={selected?.name ?? "Aluno"} onClose={() => setSelected(null)}>{selected && <div className="student-profile"><dl>{[["Status", "status" in selected ? selected.status : selected.active ? "Ativo" : "Inativo"], ["Pontuação", "progress_summary" in selected ? `${kodlandStudentPoints(selected.progress_summary)} pts` : "Não informado"], ["Saldo de aulas", "progress_summary" in selected ? creditFor(selected) : "Não informado"], ["Progresso", "progress_summary" in selected ? selected.progress_summary : ""]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><StudentContactFields key={selected.id} student={selected} demo={Boolean(demo)} onSaved={phone => { setContactOverrides(current => ({ ...current, [selected.id]: phone })); setSelected(current => current ? { ...current, student_phone: phone } : current); }} /></div>}</Modal><div ref={activitiesRoot} className="correction-class-list compact-activities-list" aria-label="Alunos e atividades por turma">
+  return <><RankingExportModal target={rankingExport} onClose={() => setRankingExport(null)} /><Modal open={Boolean(selected)} title={selected?.name ?? "Aluno"} onClose={() => setSelected(null)}>{selected && <div className="student-profile"><dl>{[["Status", "status" in selected ? selected.status : selected.active ? "Ativo" : "Inativo"], ["Pontuação", "progress_summary" in selected ? `${kodlandStudentPoints(selected.progress_summary)} pts` : "Não informado"], ["Saldo de aulas", "progress_summary" in selected ? creditFor(selected) : "Não informado"], ["Progresso", "progress_summary" in selected ? selected.progress_summary : ""]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><StudentContactFields key={selected.id} student={selected} demo={Boolean(demo)} onSaved={phone => { setContactOverrides(current => ({ ...current, [selected.id]: phone })); setSelected(current => current ? { ...current, student_phone: phone } : current); }} /></div>}</Modal><div ref={activitiesRoot} className="correction-class-list compact-activities-list" aria-label="Alunos e atividades por turma">
     {model.filter(item => !hidden.includes(item.key)).map((original) => {
       const classModel = { ...original, name: names[original.key] || original.name };
       const isPending = mode === "pending";
@@ -760,7 +767,7 @@ export function CompactActivitiesGrid({
       return <details className={`correction-class-group attendance-class-group compact-activities-class${classMenuOpen ? " has-actions-menu" : ""}`} key={classModel.key} open={openClassKey === classModel.key} onToggle={event => { const isOpen = event.currentTarget.open; setOpenClassKey(current => isOpen ? classModel.key : current === classModel.key ? null : current); if (isOpen && classModel.key.startsWith("kodland:")) window.dispatchEvent(new CustomEvent("nexusclass:activity-group-open", { detail: classModel.key.slice(8) })); if (isOpen && openClassMenu && openClassMenu !== classModel.key) { setOpenClassMenu(null); setEditingClassKey(null); } }}>
         <summary className="correction-class-heading">
           <div className="compact-class-copy"><h3>{classModel.name}</h3><small className="compact-class-course" title={classModel.courseName || "Curso não informado"}>{classModel.courseName || "Curso não informado"}</small><small className="compact-class-activity-completion" title={`${activityCompletionLabel}. Cada atividade é contada uma vez por aluno ativo. Estados sem informação entram no total, com percentual parcial.`}>{activityCompletionLabel}</small></div>
-          <span className="compact-class-actions"><span className="class-count-badge" aria-label={`${classModel.rows.length} alunos`} title={`${classModel.rows.length} alunos`}><Users size={14} aria-hidden="true" />{classModel.rows.length}</span><span className="class-count-badge class-pending-badge" aria-label={`${classModel.pendingCount ?? 0} atividades sem corrigir`} title="Atividades sem corrigir"><ClipboardCheck size={14} aria-hidden="true" />{classModel.pendingCount ?? 0}</span><span className="class-count-badge class-completion-badge" aria-label={classModel.completionPercent == null ? "Percentual de aulas concluídas não informado" : `${classModel.completionPercent}% das aulas concluídas`} title={classModel.completionPercent == null ? "Percentual de aulas concluídas não informado" : `${classModel.completedLessons ?? 0} de ${classModel.totalLessons ?? 0} aulas concluídas`}><Percent size={14} aria-hidden="true" />{classModel.completionPercent == null ? "—" : `${classModel.completionPercent}%`}</span><span className="compact-class-actions-menu-anchor"><button type="button" className="group-menu-button" aria-label={`Ações da turma ${classModel.name}`} title="Ações da turma" aria-haspopup="menu" aria-expanded={classMenuOpen} aria-controls={classMenuOpen ? menuId : undefined} onClick={event => { event.preventDefault(); event.stopPropagation(); setOpenClassMenu(current => current === classModel.key ? null : classModel.key); setEditingClassKey(null); }}><MoreVertical size={18} aria-hidden="true" /></button>{classMenuOpen && <div id={menuId} className="group-actions-menu compact-class-actions-menu" role="menu" aria-label={`Ações da turma ${classModel.name}`} onClick={event => { event.stopPropagation(); }}>{classIsBeingRenamed ? <form className="group-rename-form" onSubmit={event => { event.preventDefault(); const name = nameInput.trim(); if (!name) return; setNames(current => ({ ...current, [classModel.key]: name })); setEditingClassKey(null); setOpenClassMenu(null); }}><label><span className="sr-only">Novo nome da turma</span><input className="input" autoFocus value={nameInput} onChange={event => setNameInput(event.target.value)} aria-label="Novo nome da turma" /></label><div><button className="button button-ghost button-small" type="button" onClick={() => setEditingClassKey(null)}>Cancelar</button><button className="button button-small" type="submit" disabled={!nameInput.trim()}>Salvar</button></div></form> : <><button type="button" role="menuitem" onClick={() => { setNameInput(classModel.name); setEditingClassKey(classModel.key); }}><Settings size={15} aria-hidden="true" /> Renomear turma</button><button className="group-actions-menu-danger" type="button" role="menuitem" onClick={() => { if (window.confirm(`Ocultar a turma ${classModel.name} desta visualização?`)) setHidden(current => [...current, classModel.key]); setOpenClassMenu(null); }}><EyeOff size={15} aria-hidden="true" /> Ocultar turma</button></>}</div>}</span><ChevronDown className="correction-disclosure" size={18} aria-hidden="true" /></span>
+          <span className="compact-class-actions"><span className="class-count-badge" aria-label={`${classModel.rows.length} alunos`} title={`${classModel.rows.length} alunos`}><Users size={14} aria-hidden="true" />{classModel.rows.length}</span><span className="class-count-badge class-pending-badge" aria-label={`${classModel.pendingCount ?? 0} atividades sem corrigir`} title="Atividades sem corrigir"><ClipboardCheck size={14} aria-hidden="true" />{classModel.pendingCount ?? 0}</span><span className="class-count-badge class-completion-badge" aria-label={classModel.completionPercent == null ? "Percentual de aulas concluídas não informado" : `${classModel.completionPercent}% das aulas concluídas`} title={classModel.completionPercent == null ? "Percentual de aulas concluídas não informado" : `${classModel.completedLessons ?? 0} de ${classModel.totalLessons ?? 0} aulas concluídas`}><Percent size={14} aria-hidden="true" />{classModel.completionPercent == null ? "—" : `${classModel.completionPercent}%`}</span><span className="compact-class-actions-menu-anchor"><button type="button" className="group-menu-button" aria-label={`Ações da turma ${classModel.name}`} title="Ações da turma" aria-haspopup="menu" aria-expanded={classMenuOpen} aria-controls={classMenuOpen ? menuId : undefined} onClick={event => { event.preventDefault(); event.stopPropagation(); setOpenClassMenu(current => current === classModel.key ? null : classModel.key); setEditingClassKey(null); }}><MoreVertical size={18} aria-hidden="true" /></button>{classMenuOpen && <div id={menuId} className="group-actions-menu compact-class-actions-menu" role="menu" aria-label={`Ações da turma ${classModel.name}`} onClick={event => { event.stopPropagation(); }}>{classIsBeingRenamed ? <form className="group-rename-form" onSubmit={event => { event.preventDefault(); const name = nameInput.trim(); if (!name) return; setNames(current => ({ ...current, [classModel.key]: name })); setEditingClassKey(null); setOpenClassMenu(null); }}><label><span className="sr-only">Novo nome da turma</span><input className="input" autoFocus value={nameInput} onChange={event => setNameInput(event.target.value)} aria-label="Novo nome da turma" /></label><div><button className="button button-ghost button-small" type="button" onClick={() => setEditingClassKey(null)}>Cancelar</button><button className="button button-small" type="submit" disabled={!nameInput.trim()}>Salvar</button></div></form> : <><button type="button" role="menuitem" onClick={() => { setNameInput(classModel.name); setEditingClassKey(classModel.key); }}><Settings size={15} aria-hidden="true" /> Renomear turma</button>{classModel.ranking?.length ? <button type="button" role="menuitem" onClick={() => { setRankingExport({ className: classModel.name, courseName: classModel.courseName, entries: classModel.ranking! }); setOpenClassMenu(null); }}><Trophy size={15} aria-hidden="true" /> Exportar ranking</button> : null}<button className="group-actions-menu-danger" type="button" role="menuitem" onClick={() => { if (window.confirm(`Ocultar a turma ${classModel.name} desta visualização?`)) setHidden(current => [...current, classModel.key]); setOpenClassMenu(null); }}><EyeOff size={15} aria-hidden="true" /> Ocultar turma</button></>}</div>}</span><ChevronDown className="correction-disclosure" size={18} aria-hidden="true" /></span>
         </summary>
         <div className="correction-class-body attendance-class-body">
           <>
@@ -851,6 +858,11 @@ type CorrectionsViewPreferences = {
 
 type CorrectionsSnapshot = { reviews: KodlandReview[]; lessons: KodlandLesson[]; progress: KodlandTaskProgress[]; attendance: KodlandAttendance[]; students: KodlandStudent[]; groups: KodlandGroup[]; activities: ManualActivity[]; occurrences: ManualOccurrence[]; classes: ManualClass[]; manualStudents: ManualStudent[]; courseNames: Record<string, string>; enabled: boolean };
 const correctionsSnapshots = new Map<string, CorrectionsSnapshot>();
+/** Short status for background refreshes; the list keeps the last completed read meanwhile. */
+export function syncProgressLabel(stage: string | undefined, view: "attendance" | "activities") {
+  const text = stage?.trim().replace(/…$|\.{3}$/, "");
+  return text ? `${text}…` : `Atualizando ${view === "attendance" ? "presença" : "atividades"}…`;
+}
 
 export function CorrectionsContent({ demo, preferenceKey = "default", classesContent }: { demo?: CorrectionsDemoAdapter; preferenceKey?: string; classesContent?: ReactNode }) {
   const unified = Boolean(classesContent);
@@ -901,6 +913,8 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
   const [loading, setLoading] = useState(!demo && !cached);
   const [refreshingData, setRefreshingData] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState("");
+  const [freshnessNow, setFreshnessNow] = useState(0);
   const [storedManualActivities, setManualActivities] = useState<ManualActivity[]>(cached?.activities ?? []);
   const [manualCourseNames, setManualCourseNames] = useState<Record<string, string>>(cached?.courseNames ?? {});
   const [storedManualClasses, setManualClasses] = useState<ManualClass[]>(cached?.classes ?? []);
@@ -1065,8 +1079,9 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
         const options = { onProgress: report, assertActive, followupScope: viewMode };
         assertActive();
         return kodlandApi.sync(credentials.username.trim(), credentials.password, "corrections", options);
-      }, () => undefined);
-      await load();
+      }, stage => setSyncProgress(stage));
+      markViewRefreshed(preferenceKey, viewMode);
+      await load(true, true);
       setNotice(
         viewMode === "attendance"
           ? "Presença atualizada."
@@ -1080,6 +1095,7 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
       );
     } finally {
       setSyncing(false);
+      setSyncProgress("");
     }
   }
 
@@ -1138,6 +1154,16 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
     const unsubscribe = subscribeStudentNotifications((change, domains) => { if (active && change === "source") void refresh(domains); });
     return () => { active = false; unsubscribe(); };
   }, [demo, load, viewMode]);
+
+  const autoSyncPhase = notifications?.autoSync.phase;
+  useEffect(() => {
+    if (demo) return;
+    const update = () => setFreshnessNow(Date.now());
+    const timer = window.setTimeout(update, 0);
+    const interval = window.setInterval(update, 60000);
+    return () => { window.clearTimeout(timer); window.clearInterval(interval); };
+  }, [demo, syncing, refreshingData, autoSyncPhase, viewMode]);
+  const freshness = freshnessNow ? freshnessLabel(viewRefreshedAt(preferenceKey, viewMode, groups.filter(group => !group.archived).map(group => group.external_id)), freshnessNow) : "";
 
   const visibleReviews = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -1265,9 +1291,10 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
           <h1>{classesContent ? "Turmas" : "Acompanhamento"}</h1>
         </div>
       </section>
-      {error && <div className="activity-load-error" role="alert"><p className="form-error">{error}</p><Button type="button" onClick={() => void load()}>Tentar novamente</Button></div>}
+      {error && <div className="activity-load-error" role="alert"><p className="form-error">{error}</p><Button type="button" onClick={() => void load(snapshotReady.current)}>Tentar novamente</Button></div>}
       {!demo && notifications?.autoSync.phase === "error" && <p className="form-error" role="status">{notifications.autoSync.message}</p>}
-      {(refreshingData || syncing || (!demo && notifications?.autoSync.phase === "syncing")) && !loading && <p className="muted" role="status">Atualizando {viewMode === "attendance" ? "presença" : "atividades"} em segundo plano… A lista mostra a última consulta concluída.</p>}
+      {(refreshingData || syncing || (!demo && notifications?.autoSync.phase === "syncing")) && !loading && <p className="muted sync-progress-line" role="status" title="A lista mostra a última consulta concluída até a atualização terminar."><RefreshCw size={14} aria-hidden="true" className="sync-icon-spinning" /> {syncProgressLabel(syncing ? syncProgress : !demo && notifications?.autoSync.phase === "syncing" ? notifications.autoSync.message : "", viewMode)}</p>}
+      {!(refreshingData || syncing || (!demo && notifications?.autoSync.phase === "syncing")) && !loading && !demo && kodlandEnabled && hasKodlandGroups && freshness && <p className="muted sync-progress-line sync-freshness-line">{freshness}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
       <div className="corrections-topbar">
         <nav className="corrections-page-tabs" data-tour={classesContent ? "classes-tabs" : undefined} role="tablist" aria-label={classesContent ? "Áreas de turmas" : "Páginas do acompanhamento"}>

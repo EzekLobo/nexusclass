@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { KodlandGroup, KodlandLesson, KodlandReview, KodlandStudent } from "@/lib/api";
 import type { ManualActivity } from "@/lib/manual-pedagogy";
 import type { ManualClass, ManualStudent } from "@/lib/manual-teaching";
-import { compactActivitiesModel, filterCompactActivitiesModel, CompactActivitiesGrid, activityModules, refreshWhatsAppDraftContact } from "./corrections-page";
+import { compactActivitiesModel, filterCompactActivitiesModel, CompactActivitiesGrid, activityModules, refreshWhatsAppDraftContact, syncProgressLabel } from "./corrections-page";
 
 const timestamp = "2026-10-21T12:00:00.000Z";
 
@@ -324,5 +324,28 @@ describe("compactActivitiesModel", () => {
     const personal = model.find((item) => item.key === "manual:manual-class-1")!;
     expect(personal.columns).toMatchObject([{ lessonLabel: "Aula 5", taskLabel: "Projeto" }]);
     expect(personal.rows).toMatchObject([{ name: "Carla", cells: { "manual:manual-class-1:5:projeto": { source: "manual" } } }]);
+  });
+});
+
+describe("syncProgressLabel", () => {
+  it("mostra a etapa real da sincronização sem reticências duplicadas", () => {
+    expect(syncProgressLabel("Atualizando atividades: turma 2 de 5…", "activities")).toBe("Atualizando atividades: turma 2 de 5…");
+    expect(syncProgressLabel("Iniciando sincronização", "activities")).toBe("Iniciando sincronização…");
+    expect(syncProgressLabel("Consultando...", "attendance")).toBe("Consultando…");
+  });
+  it("usa um texto curto quando não há etapa informada", () => {
+    expect(syncProgressLabel("", "attendance")).toBe("Atualizando presença…");
+    expect(syncProgressLabel(undefined, "activities")).toBe("Atualizando atividades…");
+  });
+});
+
+describe("ranking da turma no modelo compacto", () => {
+  it("mantém o ranking dos alunos ativos mesmo no filtro de pendências", () => {
+    const model = compactActivitiesModel({
+      reviews: [], lessons: [], manualActivities: [], groups: [group()],
+      students: [student({ id: "s1", external_id: "e1", name: "Ana", progress_summary: "300 / 1000" }), student({ id: "s2", external_id: "e2", name: "Bia", progress_summary: "900 / 1000" }), student({ id: "s3", external_id: "e3", name: "Caio", status: "inactive", progress_summary: "999 / 1000" })],
+      manualClasses: [], manualStudents: [], manualCourseNames: {}, taskProgress: [], attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
+    });
+    expect(model[0]?.ranking).toEqual([{ name: "Bia", points: 900 }, { name: "Ana", points: 300 }]);
   });
 });
