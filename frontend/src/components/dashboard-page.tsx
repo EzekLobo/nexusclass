@@ -465,12 +465,12 @@ export function WeekSchedule({
                   const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}${isLive ? " is-live" : ""}${isNext ? " is-next" : ""}`;
                   const code = lessonCode(entry, lessons);
                   const contents = <>
-                    <time>{entry.start}–{entry.end}</time>
-                    {(isLive || isNext || code) && <span className="week-slot-meta">
-                      {(isLive || isNext) && <small className="week-slot-tag" aria-hidden="true">{isLive ? "Agora" : "Próxima"}</small>}
+                    <span className="week-slot-head">
+                      <time>{entry.start}–{entry.end}</time>
                       {code && <small className="week-slot-code" title={`Aula ${code} do curso`}>{code}</small>}
-                    </span>}
+                    </span>
                     <strong>{entry.title}</strong>
+                    {(isLive || isNext) && <small className="week-slot-tag" aria-hidden="true">{isLive ? "Agora" : "Próxima"}</small>}
                     {entry.detail && <span>{entry.detail}</span>}
                   </>;
                   return entry.group || entry.manualClass || entry.availability || entry.extra ? (

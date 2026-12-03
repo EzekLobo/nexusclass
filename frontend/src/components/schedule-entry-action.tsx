@@ -52,7 +52,7 @@ export function ScheduleEntryAction({ children, label, onDetails, className, cal
       role="img"
       aria-label="Chamada ainda não disponível"
       title="O link da chamada aparece 10 minutos antes da aula"
-    ><Video size={16} aria-hidden="true" /></span>}
+    ><Video size={14} aria-hidden="true" /></span>}
     {callUrl && <a
       className="schedule-call-link"
       href={callUrl}
@@ -68,7 +68,7 @@ export function ScheduleEntryAction({ children, label, onDetails, className, cal
         if (!safeScheduleCallUrl(call, clock())) { event.preventDefault(); onDetails(); }
       }}
       onDoubleClick={event => event.stopPropagation()}
-    ><Video size={16} aria-hidden="true" /></a>}
+    ><Video size={14} aria-hidden="true" /></a>}
   </div>;
 }
 
