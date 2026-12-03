@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { deliveryLabel, rankEntries, type RankingEntry, rankingFileName, rankingImageHeight, rankingModules, rankingScope, shortStudentName } from "./ranking-image";
+import { deliveryLabel, rankEntries, type RankingEntry, rankingFileName, rankingImageHeight, rankingModules, rankingScope, readableCourseName, shortStudentName } from "./ranking-image";
 
 describe("ranking image", () => {
   it("ordena por pontos e empata posições com a mesma pontuação", () => {
     const ranked = rankEntries([{ name: "Bia Lima", points: 500 }, { name: "Ana Souza", points: 800 }, { name: "Caio Reis", points: 500 }, { name: "Duda Melo", points: 100 }]);
     expect(ranked.map(item => [item.displayName, item.position])).toEqual([["Ana Souza", 1], ["Bia Lima", 2], ["Caio Reis", 2], ["Duda Melo", 4]]);
+  });
+  it("tira os códigos entre colchetes do nome do curso", () => {
+    expect(readableCourseName("[1192]Roblox Game Developer 10-12[None][10-12][90 min][40 lessons]")).toBe("Roblox Game Developer 10-12");
+    expect(readableCourseName(undefined)).toBe("");
   });
   it("usa só primeiro e último nome", () => {
     expect(shortStudentName("  Maria Clara de Souza  ")).toBe("Maria Souza");

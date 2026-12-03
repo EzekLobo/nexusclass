@@ -56,27 +56,31 @@ export function RankingExportModal({ target, onClose }: { target: RankingExportT
 
   return <Modal open={Boolean(target)} title={`Ranking · ${target?.className ?? ""}`} onClose={onClose} className="ranking-export-modal">
     <div className="ranking-export">
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {(modules.length > 0 || hasDeliveries) && <div className="ranking-export-options">
-        {modules.length > 0 && <label className="field ranking-export-scope">Ranking
-          <select className="input" value={scope} onChange={event => setModule(event.target.value)}>
-            <option value="">Geral (todos os módulos)</option>
-            {modules.map(item => <option key={item} value={item}>Módulo {item.replace(/\D/g, "")}</option>)}
-          </select>
-        </label>}
-        {hasDeliveries && <label className="ranking-export-toggle">
-          <input type="checkbox" checked={showDeliveries} onChange={event => setShowDeliveries(event.target.checked)} />
-          Mostrar atividades entregues de cada aluno (ex.: 80% · 8/10)
-        </label>}
-      </div>}
-      {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, nothing to optimize */}
-      {image ? <img className="ranking-export-preview" src={image.url} alt={`Ranking da turma ${target?.className ?? ""} com ${target?.entries.length ?? 0} alunos ativos`} /> : !error && <p className="muted" role="status">Gerando imagem…</p>}
-      <p className="muted ranking-export-help">Mostra só alunos ativos, com primeiro e último nome e a pontuação {scope ? `do módulo ${scope.replace(/\D/g, "")}` : "atual"}.</p>
-      <div className="form-actions ranking-export-actions">
-        {canCopy && <Button type="button" className="button-ghost" disabled={!image} onClick={() => void copy()}><Copy size={17} aria-hidden="true" /> Copiar</Button>}
-        <Button type="button" className={canShare ? "button-ghost" : undefined} disabled={!image} onClick={download}><Download size={17} aria-hidden="true" /> Baixar imagem</Button>
-        {canShare && <Button type="button" disabled={!image} onClick={() => void share()}><Share2 size={17} aria-hidden="true" /> Compartilhar</Button>}
+      <div className="ranking-export-side">
+        {(modules.length > 0 || hasDeliveries) && <div className="ranking-export-options">
+          {modules.length > 0 && <label className="field ranking-export-scope">Ranking
+            <select className="input" value={scope} onChange={event => setModule(event.target.value)}>
+              <option value="">Geral (todos os módulos)</option>
+              {modules.map(item => <option key={item} value={item}>Módulo {item.replace(/\D/g, "")}</option>)}
+            </select>
+          </label>}
+          {hasDeliveries && <label className="ranking-export-toggle">
+            <input type="checkbox" checked={showDeliveries} onChange={event => setShowDeliveries(event.target.checked)} />
+            Mostrar atividades entregues
+          </label>}
+        </div>}
+        <p className="muted ranking-export-help">Só alunos ativos, com primeiro e último nome e a pontuação {scope ? `do módulo ${scope.replace(/\D/g, "")}` : "geral"}.</p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="ranking-export-notice" role="status">{notice}</p>}
+        <div className="ranking-export-actions">
+          {canShare && <Button type="button" disabled={!image} onClick={() => void share()}><Share2 size={17} aria-hidden="true" /> Compartilhar</Button>}
+          <Button type="button" className={canShare ? "button-ghost" : undefined} disabled={!image} onClick={download}><Download size={17} aria-hidden="true" /> Baixar imagem</Button>
+          {canCopy && <Button type="button" className="button-ghost" disabled={!image} onClick={() => void copy()}><Copy size={17} aria-hidden="true" /> Copiar</Button>}
+        </div>
+      </div>
+      <div className="ranking-export-stage">
+        {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, nothing to optimize */}
+        {image ? <img className="ranking-export-preview" src={image.url} alt={`Ranking da turma ${target?.className ?? ""} com ${target?.entries.length ?? 0} alunos ativos`} /> : !error && <p className="muted" role="status">Gerando imagem…</p>}
       </div>
     </div>
   </Modal>;

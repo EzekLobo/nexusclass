@@ -28,6 +28,11 @@ export function deliveryLabel(delivery: DeliveryCount | undefined): string | nul
   return `${Math.round(delivery.done * 100 / delivery.total)}% · ${delivery.done}/${delivery.total}`;
 }
 
+/** Kodland course titles carry codes in brackets ("[1192]Roblox Game Developer 10-12[None][90 min]"): keep the readable title. */
+export function readableCourseName(name: string | undefined): string {
+  return (name ?? "").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 /** First and last name only: readable in a group chat and avoids exposing full names. */
 export function shortStudentName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -116,10 +121,11 @@ export function drawRankingImage(canvas: HTMLCanvasElement, input: RankingImageI
   context.fillStyle = "#9db4d5";
   context.font = font(500, 32);
   const date = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long", year: "numeric" }).format(input.date ?? new Date());
-  if (input.courseName) context.fillText(fitText(context, input.courseName, WIDTH - PADDING * 2), PADDING, 256);
+  const courseName = readableCourseName(input.courseName);
+  if (courseName) context.fillText(fitText(context, courseName, WIDTH - PADDING * 2), PADDING, 256);
   context.fillStyle = "#7f93b5";
   context.font = font(500, 28);
-  context.fillText(`Atualizado em ${date}`, PADDING, input.courseName ? 302 : 256);
+  context.fillText(`Atualizado em ${date}`, PADDING, courseName ? 302 : 256);
 
   const points = new Intl.NumberFormat("pt-BR");
   if (!ranked.length) {
