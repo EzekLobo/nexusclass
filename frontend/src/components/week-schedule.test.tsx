@@ -17,7 +17,8 @@ function markup(patch = {}) {
 describe("WeekSchedule call integration", () => {
   it("renders a separate accessible call link beside the details button", () => {
     const result = markup();
-    expect(result).toContain("Chamada disponível para Abrir detalhes de Turma de teste. Abrir chamada");
+    expect(result).toContain("Chamada disponível para Abrir detalhes de Turma de teste, aula M1L1, próxima aula. Abrir chamada");
+    expect(result).toContain("week-slot-code");
     expect(result).toContain("sessionId=fixture-session");
     expect(result).toContain("min-width:44px");
     expect(result).toContain("schedule-entry-action");

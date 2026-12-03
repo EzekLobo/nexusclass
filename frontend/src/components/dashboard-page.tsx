@@ -474,7 +474,7 @@ export function WeekSchedule({
                       className={`${className} week-slot-action`}
                       key={entry.id}
                       call={entryCall(entry, timeZone)}
-                      label={`${isLive ? "Aula em andamento: " : isNext ? "Próxima aula: " : ""}Abrir detalhes de ${entry.title}${code ? `, aula ${code}` : ""}${entry.detail ? `, ${entry.detail}` : ""}`}
+                      label={`Abrir detalhes de ${entry.title}${code ? `, aula ${code}` : ""}${entry.detail ? `, ${entry.detail}` : ""}${isLive ? ", em andamento" : isNext ? ", próxima aula" : ""}`}
                       onDetails={() => {
                         if (entry.extraLesson) {
                           setExtraStatusError("");
