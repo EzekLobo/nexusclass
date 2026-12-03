@@ -27,6 +27,7 @@ import {
   tutorPreferencesApi,
   type KodlandExtraLesson,
   type KodlandExtraManualStatus,
+  type KodlandAttendance,
   type KodlandAvailability,
   type KodlandGroup,
   type KodlandLesson,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/api";
 import { holidaysForDate, type CustomHoliday } from "@/lib/holidays";
 import { kodlandLessonLocation } from "@/lib/kodland-lessons";
+import { attendanceLessonParts } from "@/lib/attendance-schedule";
 import { readKodlandLocal } from "@/lib/kodland-sync-client";
 import { KodlandSyncPersistenceError, KodlandSyncResponseError } from "@/lib/kodland-sync-response";
 import { freeAvailabilityWindows } from "@/lib/availability-windows";
@@ -115,6 +117,14 @@ const lessonLocation = (lesson?: KodlandLesson) =>
   lesson ? kodlandLessonLocation(lesson) : "Aula não informada";
 
 /** A recurring placeholder must not inherit a call from a different dated occurrence. */
+/** "M7L2" for the lesson actually scheduled on this day; nothing when the catalog cannot tell. */
+function lessonCode(entry: ScheduleEntry, lessons: KodlandLesson[]) {
+  const lesson = entry.lesson;
+  if (!lesson || entry.extra || !entry.date || dateOnly(lesson.lesson_date) !== entry.date) return "";
+  const parts = attendanceLessonParts({ external_class_id: lesson.external_class_id, lesson_id: lesson.id, lesson_title: lesson.title } as KodlandAttendance, lessons);
+  return parts.module ? `${parts.module}${parts.lesson}` : "";
+}
+
 function entryCall(entry: ScheduleEntry | null, timeZone: string): ScheduleCallLink | null {
   const item = entry?.extraLesson ?? entry?.lesson;
   if (item && /cancel|substitu|replacement/i.test(`${item.status} ${"financial_status" in item ? item.financial_status ?? "" : ""}`)) return null;
@@ -453,10 +463,10 @@ export function WeekSchedule({
                 dayEntries.map((entry) => {
                   const isLive = entry.id === liveId, isNext = entry.id === nextLesson?.id;
                   const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}${isLive ? " is-live" : ""}${isNext ? " is-next" : ""}`;
+                  const code = lessonCode(entry, lessons);
                   const contents = <>
-                    {(isLive || isNext) && <small className="week-slot-badge">{isLive ? "Agora" : "Próxima"}</small>}
                     <time>{entry.start} – {entry.end}</time>
-                    <strong>{entry.title}</strong>
+                    <strong>{code && <small className="week-slot-code" title={`Aula ${code} do curso`}>{code}</small>}{entry.title}</strong>
                     {entry.detail && <span>{entry.detail}</span>}
                   </>;
                   return entry.group || entry.manualClass || entry.availability || entry.extra ? (
@@ -464,7 +474,7 @@ export function WeekSchedule({
                       className={`${className} week-slot-action`}
                       key={entry.id}
                       call={entryCall(entry, timeZone)}
-                      label={`Abrir detalhes de ${entry.title}${entry.detail ? `, ${entry.detail}` : ""}`}
+                      label={`${isLive ? "Aula em andamento: " : isNext ? "Próxima aula: " : ""}Abrir detalhes de ${entry.title}${code ? `, aula ${code}` : ""}${entry.detail ? `, ${entry.detail}` : ""}`}
                       onDetails={() => {
                         if (entry.extraLesson) {
                           setExtraStatusError("");
