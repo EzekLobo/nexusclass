@@ -923,11 +923,12 @@ summary:focus-visible {
 .week-slot.is-live { border-left-color: #22c55e; box-shadow: 0 0 0 1px rgb(34 197 94 / 60%); }
 .week-slot-code { color: var(--muted); font-size: .62rem; font-weight: 700; }
 .week-slot .week-slot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; }
-/* The tag is drawn in the border colour and sits on the top border, so it adds no line to the card. */
-.week-slot.is-next, .week-slot.is-live { position: relative; overflow: visible; }
-.week-slot-tag { position: absolute; top: -7px; left: 8px; z-index: 1; border-radius: 4px; padding: 0 5px; font-size: .54rem; font-weight: 900; line-height: 13px; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
-.week-slot.is-next .week-slot-tag { background: #fbbf24; color: #1f1400; }
-.week-slot.is-live .week-slot-tag { background: #22c55e; color: #03210f; }
+/* Thin band on top of the highlighted card only: "Próxima · em 25 min" or "Agora · até 20:30". */
+.week-slot .week-slot-band { display: block; margin: -7px -8px 3px; padding: 2px 8px; overflow: hidden; border-bottom: 1px solid currentColor; border-radius: 6px 6px 0 0; font-size: .62rem; font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+.week-slot-band b { font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
+.week-slot.is-next .week-slot-band { background: rgb(251 191 36 / 10%); color: #fbbf24; }
+.week-slot.is-live .week-slot-band { background: rgb(34 197 94 / 10%); color: #4ade80; }
+.schedule-entry-action:has(.week-slot-band) > .schedule-call-link { top: 18px; }
 .week-state {
   min-width: 64px;
   color: var(--text);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveAndNextLesson, startsInLabel } from "./next-lesson";
+import { compactStartsIn, liveAndNextLesson, startsInLabel } from "./next-lesson";
 
 const tz = "America/Sao_Paulo";
 // Wednesday 2026-12-02, 18:00 in São Paulo (UTC-3).
@@ -23,5 +23,11 @@ describe("próxima aula da grade", () => {
     expect(startsInLabel(now + 130 * 60000, now, tz)).toBe("em 2 h 10 min");
     expect(startsInLabel(Date.parse("2026-12-03T22:00:00Z"), now, tz)).toBe("amanhã às 19:00");
     expect(startsInLabel(Date.parse("2026-12-04T22:00:00Z"), now, tz)).toBe("sexta às 19:00");
+  });
+  it("resume o tempo na faixa do card", () => {
+    expect(compactStartsIn(now + 25 * 60000, now)).toBe("em 25 min");
+    expect(compactStartsIn(now + 507 * 60000, now)).toBe("em 8h27");
+    expect(compactStartsIn(now + 120 * 60000, now)).toBe("em 2h");
+    expect(compactStartsIn(now + 13 * 3600000, now)).toBe("");
   });
 });

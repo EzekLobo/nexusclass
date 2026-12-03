@@ -50,7 +50,7 @@ import { generateRecurringOccurrences } from "@/lib/teaching-finance";
 import { pendingManualActivities } from "@/lib/manual-pedagogy";
 import type { ManualClass, ManualStudent } from "@/lib/manual-teaching";
 import { nextScheduleCallBoundary, safeScheduleCallUrl, type ScheduleCallLink } from "@/lib/schedule-call";
-import { liveAndNextLesson, startsInLabel } from "@/lib/next-lesson";
+import { compactStartsIn, liveAndNextLesson, startsInLabel } from "@/lib/next-lesson";
 import { addCalendarDays, calendarDay, DEFAULT_SYNC_TIME_ZONE, occurrenceKey, occurrenceTimes, syncTimeZone, zonedInstant } from "@/lib/sync-policy";
 import { subscribeSyncDataChanged } from "@/lib/sync-events";
 import { createStudentNotificationStore } from "@/lib/student-notification-store";
@@ -465,7 +465,9 @@ export function WeekSchedule({
                   const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}${isLive ? " is-live" : ""}${isNext ? " is-next" : ""}`;
                   const code = lessonCode(entry, lessons);
                   const contents = <>
-                    {(isLive || isNext) && <small className="week-slot-tag" aria-hidden="true">{isLive ? "Agora" : "Próxima"}</small>}
+                    {(isLive || isNext) && <small className="week-slot-band" aria-hidden="true">
+                      <b>{isLive ? "Agora" : "Próxima"}</b>{isLive ? ` · até ${entry.end}` : nextLesson && compactStartsIn(nextLesson.startsAt, clock) ? ` · ${compactStartsIn(nextLesson.startsAt, clock)}` : ""}
+                    </small>}
                     <span className="week-slot-head">
                       <time>{entry.start}–{entry.end}</time>
                       {code && <small className="week-slot-code" title={`Aula ${code} do curso`}>{code}</small>}

@@ -30,3 +30,12 @@ export function startsInLabel(startsAt: number, now: number, timeZone?: string) 
   const weekday = new Intl.DateTimeFormat("pt-BR", { timeZone, weekday: "long" }).format(startsAt).replace("-feira", "");
   return `${weekday} às ${time}`;
 }
+
+/** Short form for the card band: "em 25 min", "em 8h27", or nothing when the lesson is a day or more away. */
+export function compactStartsIn(startsAt: number, now: number) {
+  const minutes = Math.max(1, Math.round((startsAt - now) / 60000));
+  if (minutes < 60) return `em ${minutes} min`;
+  if (minutes >= 12 * 60) return "";
+  const rest = minutes % 60;
+  return `em ${Math.floor(minutes / 60)}h${rest ? String(rest).padStart(2, "0") : ""}`;
+}

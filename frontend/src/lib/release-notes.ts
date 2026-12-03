@@ -11,7 +11,7 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: 2026120304, date: "2026-12-03", title: "Próxima aula na grade",
-    description: "A grade de horários do Resumo destaca a aula em andamento e a próxima aula, com quanto tempo falta para começar, e mostra de forma discreta qual aula do curso será dada em cada horário, como M7L2.",
+    description: "A grade de horários do Resumo destaca a aula em andamento e a próxima aula, com quanto tempo falta para começar, e mostra de forma discreta qual aula do curso será dada em cada horário, como M7L2. O ícone da chamada fica ao lado do horário e é liberado 10 minutos antes da aula, quando o link já foi atualizado.",
     href: "/dashboard", action: "Abrir resumo",
   },
   {
