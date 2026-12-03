@@ -465,6 +465,7 @@ export function WeekSchedule({
                   const className = `week-slot${entry.extra ? " week-slot-extra" : ""}${entry.extraState ? ` week-slot-extra-${entry.extraState}` : ""}${entry.availability ? " week-slot-availability" : ""}${isLive ? " is-live" : ""}${isNext ? " is-next" : ""}`;
                   const code = lessonCode(entry, lessons);
                   const contents = <>
+                    {(isLive || isNext) && <small className="week-slot-tag" aria-hidden="true">{isLive ? "Agora" : "Próxima"}</small>}
                     <time>{entry.start} – {entry.end}</time>
                     <strong>{code && <small className="week-slot-code" title={`Aula ${code} do curso`}>{code}</small>}{entry.title}</strong>
                     {entry.detail && <span>{entry.detail}</span>}
