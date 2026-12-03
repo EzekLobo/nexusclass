@@ -1,3 +1,13 @@
+## Tela de Turmas: atualização e ranking — 03/12/2026 (branch feat/classes-sync-ux)
+
+- Atualização manual e "Tentar novamente" recarregam em segundo plano (`load(true, …)`), sem
+  desmontar a grade. Linha `sync-progress-line` mostra a etapa real (manual ou automática) e,
+  parada, "Atualizado há X" pelo carimbo mais antigo entre as turmas (`lib/view-freshness.ts`).
+- Menu de cada turma: "Exportar ranking" gera PNG em canvas (`lib/ranking-image.ts`,
+  `components/ranking-export.tsx`), copiar/baixar/compartilhar. Modelo compacto expõe `ranking`.
+- Pendente da proposta: botão único de atualizar, leitura compartilhada com `ClassesContent`,
+  esqueleto de carregamento, estado por turma. Validado só no modo visitante (sem login real).
+
 ## Firestore só para dados próprios e backup — 02/12/2026
 
 - Decisão do usuário: o banco não espelha mais dados voláteis da Kodland. Removidos o modo
