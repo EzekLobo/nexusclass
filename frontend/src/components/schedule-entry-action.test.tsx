@@ -12,13 +12,13 @@ describe("ScheduleEntryAction", () => {
     expect(html).toContain('aria-label="Aula M1L1"');
     expect(html).toContain('aria-label="Chamada disponível para Aula M1L1. Abrir chamada"');
     expect(html).toContain('href="https://learn.kodland.org/pt/class-room?sessionId=session-123"');
-    expect(html).toContain('min-height:44px');
+    expect(html).toContain('min-width:44px;min-height:44px');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html.indexOf("</button>")).toBeLessThan(html.indexOf("<a "));
   });
-  it("keeps the details action and hides the call icon for invalid or expired links", () => {
+  it("keeps the details action and shows a disabled call icon for invalid or expired links", () => {
     const html = renderToStaticMarkup(<ScheduleEntryAction label="Aula" onDetails={vi.fn()} call={call} clock={() => call.endAt}>Detalhes</ScheduleEntryAction>);
-    expect(html).toContain("Detalhes"); expect(html).not.toContain("schedule-call-link");
+    expect(html).toContain("Detalhes"); expect(html).toContain("schedule-call-link is-disabled"); expect(html).not.toContain("<a ");
     expect(html).not.toContain("sessionId");
   });
 });

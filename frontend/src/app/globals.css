@@ -921,12 +921,11 @@ summary:focus-visible {
 .week-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / 25%); }
 .week-slot.is-next { border-left-color: #fbbf24; box-shadow: 0 0 0 1px rgb(251 191 36 / 55%); }
 .week-slot.is-live { border-left-color: #22c55e; box-shadow: 0 0 0 1px rgb(34 197 94 / 60%); }
-.week-slot-code { margin-right: 5px; color: var(--muted); font-size: .64rem; font-weight: 700; letter-spacing: .02em; }
-/* Pinned on the card's top border so the card keeps its size. */
-.week-slot.is-next, .week-slot.is-live { position: relative; }
-.week-slot-tag { position: absolute; top: -7px; right: 6px; z-index: 1; border-radius: 999px; padding: 0 5px; font-size: .56rem; font-weight: 800; line-height: 1.45; letter-spacing: .03em; text-transform: uppercase; pointer-events: none; }
-.week-slot.is-next .week-slot-tag { background: #3a2f0b; color: #fcd34d; box-shadow: 0 0 0 1px rgb(251 191 36 / 55%); }
-.week-slot.is-live .week-slot-tag { background: #0f3320; color: #86efac; box-shadow: 0 0 0 1px rgb(34 197 94 / 60%); }
+.week-slot-code { color: var(--muted); font-size: .64rem; font-weight: 700; letter-spacing: .02em; }
+.week-slot .week-slot-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.week-slot-tag { border-radius: 999px; padding: 0 5px; font-size: .56rem; font-weight: 800; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; }
+.week-slot.is-next .week-slot-tag { background: rgb(251 191 36 / 18%); color: #fcd34d; }
+.week-slot.is-live .week-slot-tag { background: rgb(34 197 94 / 18%); color: #86efac; }
 .week-state {
   min-width: 64px;
   color: var(--text);
@@ -1005,9 +1004,15 @@ summary:focus-visible {
 }
 .week-day > .schedule-entry-action { min-width: 0; }
 .week-day > .schedule-entry-action > .week-slot { min-height: 58px; }
-/* Full-width strip under the card while the call is open, so it never squeezes the card text. */
-.schedule-call-link { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 4px; border: 1px solid rgb(34 197 94 / 40%); border-radius: 8px; background: #102c26; color: var(--success, #22c55e); font-size: .75rem; font-weight: 800; text-decoration: none; }
-.schedule-call-link:hover, .schedule-call-link:focus-visible { outline: 2px solid var(--success); outline-offset: 2px; background: #163e32; }
+/* Call icon beside the time: a 44px hit area whose visible icon lines up with the time row. */
+.schedule-entry-action { position: relative; }
+.has-call-control > .week-slot time { overflow: hidden; padding-right: 20px; white-space: nowrap; text-overflow: clip; }
+.schedule-call-link { position: absolute; top: 0; right: 0; display: flex; align-items: flex-start; justify-content: flex-end; width: 44px; height: 44px; padding: 6px 6px 0 0; border-radius: 8px; color: var(--success, #22c55e); }
+.schedule-call-link svg { box-sizing: content-box; padding: 2px; border-radius: 5px; background: rgb(34 197 94 / 16%); }
+.schedule-call-link.is-disabled { color: var(--muted); opacity: .45; pointer-events: none; }
+.schedule-call-link.is-disabled svg { background: none; }
+.schedule-call-link:hover svg, .schedule-call-link:focus-visible svg { background: rgb(34 197 94 / 32%); }
+.schedule-call-link:focus-visible { outline: 2px solid var(--success); outline-offset: -2px; }
 .schedule-modal-call { margin-bottom: 12px; min-height: 44px; }
 .week-slot-action:hover,
 .week-slot-action:focus-visible {

@@ -20,7 +20,7 @@ describe("WeekSchedule call integration", () => {
     expect(result).toContain("Chamada disponível para Abrir detalhes de Turma de teste, aula M1L1, próxima aula. Abrir chamada");
     expect(result).toContain("week-slot-code");
     expect(result).toContain("sessionId=fixture-session");
-    expect(result).toContain("min-height:44px");
+    expect(result).toContain("min-width:44px;min-height:44px");
     expect(result).toContain("schedule-entry-action");
   });
   it("does not expose a call saved for the prior scheduled time", () => {
