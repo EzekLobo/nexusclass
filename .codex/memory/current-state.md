@@ -1990,4 +1990,4 @@ e estilos privados, sem autenticação, telemetria ou chamadas de APIs na demo.
 - Verificação focada: rota de profiles, orçamento de repetição, componente do modal, typecheck e lint. Validação autenticada em produção ainda pendente.
 
 ## Contagem de atividades liberadas — 04/12/2026
-- Branch `feat/released-activity-count` (a partir de origin/master 9380295). `compactActivitiesModel` recebe `now` e filtra progresso por início da aula; `not_graded` conta como feita. Verificar com dados reais se as atividades de visualização chegam como TASK_NOT_GRADED (símbolo "—" na grade) e não como status desconhecido.
+- Branch `feat/released-activity-count` (a partir de origin/master 9380295). `compactActivitiesModel` recebe `now` e filtra progresso por início da aula; `not_graded` conta como feita. Verificar com dados reais se as atividades de visualização chegam como TASK_NOT_GRADED (símbolo "—" na grade) e não como status desconhecido. Códigos não classificados aparecem nos logs Vercel como evento `unknown_task_statuses` (só códigos). Tarefas 0/0 não têm filtro por pontuação; contam pelo status.

@@ -1385,6 +1385,15 @@ async function extrasForStudents(
   };
 }
 
+/** Kodland task status codes this sync could not classify, logged (codes only) to identify them. */
+const unknownTaskStatuses = new WeakMap<KodlandTaskProgress[], Set<string>>();
+const noteUnknownTaskStatus = (progress: KodlandTaskProgress[], status: string) => {
+  const code = /^[A-Z0-9_]{1,40}$/.test(status) ? status : status ? "OTHER" : "EMPTY";
+  const codes = unknownTaskStatuses.get(progress) ?? new Set<string>();
+  codes.add(code);
+  unknownTaskStatuses.set(progress, codes);
+};
+
 async function reviewsForGroup(
   group: Group,
   token: string,
@@ -1445,6 +1454,7 @@ async function reviewsForGroup(
             );
             if (studentId && task && text(task.id ?? task.task_id) && lessonId) {
               const taskId = text(task.id ?? task.task_id);
+              if (kodlandDeliveryState(status) === "unknown") noteUnknownTaskStatus(taskProgress, status);
               taskProgress.push({ id: `${group.external_id}-${studentId}-${lessonId}-${taskId}`, external_class_id: group.external_id, external_student_id: studentId, lesson_id: lessonId, task_id: taskId, task_title: text(task.title ?? task.task_title) || "Atividade", state: kodlandDeliveryState(status), task_url: correctionUrlFor({ link, taskId, studentId, groupId: group.external_id }) });
             }
             if (
@@ -2285,6 +2295,8 @@ async function handleSync(request: NextRequest, rawBody: string, attempt: number
         attendanceCount: result.reduce((total, item) => total + item.attendance.length, 0),
         lessonCount: result.reduce((total, item) => total + item.lessons.length, 0),
       }));
+      const unknownCodes = [...new Set(snapshots.flatMap(item => [...(unknownTaskStatuses.get(item.taskProgress) ?? [])]))].sort();
+      if (unknownCodes.length) console.info("[kodland-sync]", JSON.stringify({ syncId, event: "unknown_task_statuses", codes: unknownCodes }));
       const items = snapshots.flatMap((item) => item.reviews);
       const attendanceItems = snapshots.flatMap((item) => item.attendance);
       const lessons = snapshots.flatMap((item) => item.lessons);
