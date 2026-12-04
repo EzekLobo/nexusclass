@@ -180,3 +180,7 @@ Comparar conteúdo antes de gerar escritas, com timestamps técnicos fora da igu
 ## 03/12/2026 — Correção Kodland abre em outra aba
 
 - O tutor preferiu manter a entrega abrindo em learn.kodland.org em nova aba. Foram testadas e descartadas: tela própria reconstruída (layout não ficou fiel) e iframe logado com `?token=&refresh_token=` (abre logado, mas cai em "Não é possível acessar a página" após ~8s). Código removido; histórico nos commits 674ecbc..6606380 da branch feat/classes-sync-ux.
+
+## Contagem de atividades: só liberadas e not_graded como feita — 04/12/2026
+- Totais de "atividades feitas" (indicador da turma e entregas do ranking) ignoram atividades de aulas que ainda não começaram (`src/lib/activity-release.ts`; atividade sem aula datada continua contando). Turmas próprias seguem a data da ocorrência.
+- `not_graded` (TASK_NOT_GRADED) passa a contar como feita nessa contagem, a pedido do usuário: atividades só de visualização contam como feitas na Kodland. Ainda não confirmado com dado real que TASK_NOT_GRADED = visualizada; notificações continuam tratando not_graded como desconhecido. `unknown` segue fora de feitas e entra no total como parcial.

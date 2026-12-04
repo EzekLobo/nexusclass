@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026120401, date: "2026-12-04", title: "Atividades liberadas na contagem",
+    description: "A porcentagem de atividades feitas da turma e as entregas do ranking passam a contar só as atividades já liberadas, ou seja, das aulas que já começaram. Atividades sem avaliação, como as de só visualizar, contam como feitas.",
+    href: "/classes", action: "Abrir turmas",
+  },
+  {
     version: 2026120312, date: "2026-12-03", title: "Atualizar contatos em Turmas",
     description: "Atualizar contatos busca somente os telefones pendentes dos alunos ativos em pequenos lotes, mantendo a grade visível. Contatos deixam de atrasar a atualização de atividades e presença.",
     href: "/classes", action: "Abrir turmas",

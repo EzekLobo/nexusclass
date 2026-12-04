@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { KodlandGroup, KodlandLesson, KodlandReview, KodlandStudent } from "@/lib/api";
 import type { ManualActivity } from "@/lib/manual-pedagogy";
@@ -64,7 +64,7 @@ describe("indicador de atividades feitas por turma", () => {
       taskProgress: [...data.taskProgress, { ...data.taskProgress[0], id: "duplicate", lesson_id: "lesson-1" }, { ...data.taskProgress[0], id: "inactive", external_student_id: "inactive" }],
       reviews: [...data.reviews, review({ external_student_id: "inactive" })],
     });
-    expect(model[0].activityCompletion).toEqual({ done: 3, total: 6, unknown: 1, percent: 50 });
+    expect(model[0].activityCompletion).toEqual({ done: 4, total: 6, unknown: 1, percent: 67 });
   });
 
   it.each([false, true])("mantém totais com filtros de pendências e modo completo=%s", complete => {
@@ -77,7 +77,7 @@ describe("indicador de atividades feitas por turma", () => {
       expect(filterCompactActivitiesModel(model, "Desafio")[0].activityCompletion).toEqual(baseline);
       const onlyOneModule = [{ ...model[0], columns: model[0].columns.slice(0, 1) }];
       const markup = renderToStaticMarkup(<CompactActivitiesGrid model={onlyOneModule} displayMode={complete ? "complete" : "pending"} onCorrectManual={() => undefined} />);
-      expect(markup).toContain("3/6 atividades feitas · 50% parcial · 1 sem informação");
+      expect(markup).toContain("4/6 atividades feitas · 67% parcial · 1 sem informação");
     }
   });
 
@@ -106,7 +106,7 @@ describe("indicador de atividades feitas por turma", () => {
   it("preserva estados explícitos diante de reviews duplicados e aceita review legado sem progresso", () => {
     const data = input();
     const model = compactActivitiesModel({ ...data, reviews: [3, 4, 5].map(index => review({ id: `review-${index}`, lesson_id: "lesson-1", task_id: `task-${index}` })) });
-    expect(model[0].activityCompletion).toEqual({ done: 3, total: 6, unknown: 1, percent: 50 });
+    expect(model[0].activityCompletion).toEqual({ done: 4, total: 6, unknown: 1, percent: 67 });
     expect(compactActivitiesModel({ ...data, taskProgress: [] })[0].activityCompletion).toEqual({ done: 1, total: 1, unknown: 0, percent: 100 });
   });
 
@@ -388,5 +388,30 @@ describe("ranking por módulo e entregas no modelo compacto", () => {
       manualClasses: [], manualStudents: [], manualCourseNames: {}, attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
     });
     expect(model[0]?.ranking).toEqual([{ name: "Ana", points: 300, modules: { M1: 200, M2: 100 }, deliveries: { all: { done: 2, total: 3 }, M1: { done: 1, total: 2 }, M2: { done: 1, total: 1 } } }]);
+  });
+  it("conta só as atividades das aulas que já começaram", () => {
+    const progress = (id: string, lessonId: string, state: "delivered" | "missing") => ({ id, external_class_id: "kodland-1", external_student_id: "e1", lesson_id: lessonId, task_id: id, task_title: "Atividade", state });
+    const model = compactActivitiesModel({
+      reviews: [], manualActivities: [], groups: [group()],
+      lessons: [lesson({ id: "l1", lesson_date: "2026-10-01", start_time: "19:00" }), lesson({ id: "l2", lesson_date: "2026-10-08", start_time: "19:00" })],
+      students: [student({ id: "s1", external_id: "e1", name: "Ana", progress_summary: "300 / 1000" })],
+      taskProgress: [progress("t1", "l1", "delivered"), progress("t2", "l1", "missing"), progress("t3", "l2", "missing"), progress("t4", "l2", "missing")],
+      manualClasses: [], manualStudents: [], manualCourseNames: {}, attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
+      // 2026-10-05: the first lesson has happened, the second has not started.
+      now: Date.parse("2026-10-05T12:00:00Z"),
+    });
+    expect(model[0]?.activityCompletion).toMatchObject({ done: 1, total: 2, percent: 50 });
+    expect(model[0]?.ranking?.[0]?.deliveries?.all).toEqual({ done: 1, total: 2 });
+  });
+  it("conta atividades sem avaliação (só visualização) como feitas", () => {
+    const progress = (id: string, state: "missing" | "not_graded" | "corrected") => ({ id, external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "l1", task_id: id, task_title: "Atividade", state });
+    const model = compactActivitiesModel({
+      reviews: [], manualActivities: [], groups: [group()],
+      lessons: [lesson({ id: "l1" })],
+      students: [student({ id: "s1", external_id: "e1", name: "Ana", progress_summary: "300 / 1000" })],
+      taskProgress: [progress("t1", "not_graded"), progress("t2", "corrected"), progress("t3", "missing")],
+      manualClasses: [], manualStudents: [], manualCourseNames: {}, attendance: [], manualOccurrences: [], pendingOnly: false, complete: true,
+    });
+    expect(model[0]?.activityCompletion).toMatchObject({ done: 2, total: 3 });
   });
 });

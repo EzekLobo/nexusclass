@@ -1988,3 +1988,6 @@ e estilos privados, sem autenticação, telemetria ou chamadas de APIs na demo.
 - Os modais de aluno e mensagem em Turmas/Acompanhamento ganharam `Atualizar contato`, que consulta somente o perfil aberto e informa quando a Kodland não possui telefone cadastrado.
 - Causa corrigida: falhas transitórias do endpoint de perfil eram convertidas em sucesso vazio e bloqueavam nova tentativa automática por até 6 h; agora a falha é propagada. A carteira de aulas é independente e sua indisponibilidade não descarta um contato já retornado.
 - Verificação focada: rota de profiles, orçamento de repetição, componente do modal, typecheck e lint. Validação autenticada em produção ainda pendente.
+
+## Contagem de atividades liberadas — 04/12/2026
+- Branch `feat/released-activity-count` (a partir de origin/master 9380295). `compactActivitiesModel` recebe `now` e filtra progresso por início da aula; `not_graded` conta como feita. Verificar com dados reais se as atividades de visualização chegam como TASK_NOT_GRADED (símbolo "—" na grade) e não como status desconhecido.

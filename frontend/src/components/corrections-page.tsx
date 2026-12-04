@@ -1,4 +1,5 @@
-"use client";
+﻿"use client";
+import { lessonActivitiesReleased, occurrenceStarted } from "@/lib/activity-release";
 import { kodlandReadPreference } from "@/lib/kodland-read-preference";
 import { reuseSyncedRows } from "@/lib/reuse-synced-rows";
 import type { SyncDataDomain } from "@/lib/sync-events";
@@ -206,7 +207,10 @@ export function compactActivitiesModel({
   attendance = [],
   manualOccurrences = [],
   complete = false,
+  now = Date.now(),
 }: {
+  /** Activities of lessons that have not started yet are not released and stay out of the counts. */
+  now?: number;
   taskProgress?: readonly KodlandTaskProgress[];
   attendance?: readonly KodlandAttendance[];
   manualOccurrences?: readonly ManualOccurrence[];
@@ -353,8 +357,11 @@ export function compactActivitiesModel({
     };
     for (const progress of taskProgress) {
       if (`kodland:${progress.external_class_id}` !== classKey || !activeStudent(progress.external_class_id, progress.external_student_id)) continue;
+      if (!lessonActivitiesReleased(lessonList, progress.external_class_id, progress.lesson_id, now)) continue;
       const key = taskKey(progress.external_class_id, progress.external_student_id, progress.lesson_id, progress.task_id);
-      const state = ["submitted", "corrected", "delivered"].includes(progress.state) ? "done" : progress.state === "unknown" ? "unknown" : "unfinished";
+      // TASK_NOT_GRADED is Kodland's status for activities completed without a grade, such as
+      // view-only content; Kodland itself counts them as done, so they are done here too.
+      const state = ["submitted", "corrected", "delivered", "not_graded"].includes(progress.state) ? "done" : progress.state === "unknown" ? "unknown" : "unfinished";
       const lesson = lessonList.find(item => item.external_class_id === progress.external_class_id && (item.id === progress.lesson_id || item.source_lesson_id === progress.lesson_id));
       // Duplicate snapshots represent one student task. Keep confirmed completion.
       setState(key, { state, student: progress.external_student_id, module: moduleOf(progress.external_class_id, lesson?.id || progress.lesson_id, lesson?.title) });
@@ -368,6 +375,7 @@ export function compactActivitiesModel({
     }
     for (const activity of manualActivities) {
       if (`manual:${activity.class_id}` !== classKey || !manualStudentsById.get(activity.student_id)?.active) continue;
+      if (!occurrenceStarted(manualOccurrences.find(item => item.id === activity.occurrence_id), now)) continue;
       const key = JSON.stringify([activity.student_id, activity.occurrence_id, activity.title.trim().toLocaleLowerCase("pt-BR")]);
       const done = ["submitted", "corrected", "completed"].includes(activity.status) || pendingManualActivities([activity]).length > 0;
       setState(key, { state: done ? "done" : "unfinished", student: activity.student_id, module: manualOccurrences.find(item => item.id === activity.occurrence_id)?.course_code.match(/^M\d+/)?.[0] ?? "" });
