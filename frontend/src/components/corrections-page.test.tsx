@@ -63,7 +63,10 @@ describe("indicador de atividades feitas por turma", () => {
       taskProgress: [...data.taskProgress, { ...data.taskProgress[0], id: "duplicate", lesson_id: "lesson-1" }, { ...data.taskProgress[0], id: "inactive", external_student_id: "inactive" }],
       reviews: [...data.reviews, review({ external_student_id: "inactive" })],
     });
-    expect(model[0].activityCompletion).toEqual({ done: 3, total: 6, unknown: 1, percent: 50 });
+    const ana = model[0].rows.find(row => row.key === "external-student-1");
+    expect(ana?.activityCompletion).toEqual({ done: 3, pending: 1, unknown: 1, excluded: 1, percent: 75 });
+    expect(model[0].rows.find(row => row.key === "inactive")?.activityCompletion).toEqual({ done: 0, pending: 0, unknown: 0, excluded: 0, percent: null });
+    expect(model[0].activityCompletion).toEqual({ done: 3, pending: 1, unknown: 1, excluded: 1, percent: 75 });
   });
 
   it.each([false, true])("mantém totais com filtros de pendências e modo completo=%s", complete => {
@@ -76,21 +79,21 @@ describe("indicador de atividades feitas por turma", () => {
       expect(filterCompactActivitiesModel(model, "Desafio")[0].activityCompletion).toEqual(baseline);
       const onlyOneModule = [{ ...model[0], columns: model[0].columns.slice(0, 1) }];
       const markup = renderToStaticMarkup(<CompactActivitiesGrid model={onlyOneModule} displayMode={complete ? "complete" : "pending"} onCorrectManual={() => undefined} />);
-      expect(markup).toContain("3/6 atividades feitas · 50% parcial · 1 sem informação");
+      expect(markup).toContain("3/4 atividades feitas · 75% · 1 sem informação");
     }
   });
 
   it("distingue ausência, estado desconhecido e zero confirmado", () => {
     const data = input();
     const empty = compactActivitiesModel({ ...data, reviews: [], taskProgress: [] });
-    expect(empty[0].activityCompletion).toEqual({ done: 0, total: 0, unknown: 0, percent: null });
+    expect(empty[0].activityCompletion).toEqual({ done: 0, pending: 0, unknown: 0, excluded: 0, percent: null });
     const emptyMarkup = renderToStaticMarkup(<CompactActivitiesGrid model={empty} onCorrectManual={() => undefined} />);
     expect(emptyMarkup).toContain("Atividades sem informação");
     expect(emptyMarkup).not.toContain("0/0 atividades");
     const unknown = compactActivitiesModel({ ...data, reviews: [], taskProgress: [data.taskProgress[5]] });
-    expect(unknown[0].activityCompletion).toEqual({ done: 0, total: 1, unknown: 1, percent: null });
-    expect(renderToStaticMarkup(<CompactActivitiesGrid model={unknown} onCorrectManual={() => undefined} />)).toContain("0/1 atividades feitas · percentual sem informação · 1 sem informação");
-    expect(compactActivitiesModel({ ...data, reviews: [], taskProgress: [data.taskProgress[3]] })[0].activityCompletion).toEqual({ done: 0, total: 1, unknown: 0, percent: 0 });
+    expect(unknown[0].activityCompletion).toEqual({ done: 0, pending: 0, unknown: 1, excluded: 0, percent: null });
+    expect(renderToStaticMarkup(<CompactActivitiesGrid model={unknown} onCorrectManual={() => undefined} />)).toContain("Percentual sem informação · 1 sem informação");
+    expect(compactActivitiesModel({ ...data, reviews: [], taskProgress: [data.taskProgress[3]] })[0].activityCompletion).toEqual({ done: 0, pending: 1, unknown: 0, excluded: 0, percent: 0 });
   });
 
   it("conta tarefas de alunos distintos separadamente", () => {
@@ -99,14 +102,14 @@ describe("indicador de atividades feitas por turma", () => {
       students: [...data.students, student({ external_id: "other" })],
       taskProgress: [data.taskProgress[0], { ...data.taskProgress[0], id: "other", external_student_id: "other" }],
     });
-    expect(model[0].activityCompletion).toEqual({ done: 2, total: 2, unknown: 0, percent: 100 });
+    expect(model[0].activityCompletion).toEqual({ done: 2, pending: 0, unknown: 0, excluded: 0, percent: 100 });
   });
 
   it("preserva estados explícitos diante de reviews duplicados e aceita review legado sem progresso", () => {
     const data = input();
     const model = compactActivitiesModel({ ...data, reviews: [3, 4, 5].map(index => review({ id: `review-${index}`, lesson_id: "lesson-1", task_id: `task-${index}` })) });
-    expect(model[0].activityCompletion).toEqual({ done: 3, total: 6, unknown: 1, percent: 50 });
-    expect(compactActivitiesModel({ ...data, taskProgress: [] })[0].activityCompletion).toEqual({ done: 1, total: 1, unknown: 0, percent: 100 });
+    expect(model[0].activityCompletion).toEqual({ done: 3, pending: 1, unknown: 1, excluded: 1, percent: 75 });
+    expect(compactActivitiesModel({ ...data, taskProgress: [] })[0].activityCompletion).toEqual({ done: 1, pending: 0, unknown: 0, excluded: 0, percent: 100 });
   });
 
   it("considera entregas manuais e legadas com alunos ativos e tarefas únicas", () => {
@@ -116,7 +119,7 @@ describe("indicador de atividades feitas por turma", () => {
     for (const complete of [false, true]) {
       for (const pendingOnly of [false, true]) {
         const model = compactActivitiesModel({ ...data, complete, pendingOnly });
-        expect(model[0].activityCompletion).toEqual({ done: 4, total: 5, unknown: 0, percent: 80 });
+        expect(model[0].activityCompletion).toEqual({ done: 4, pending: 1, unknown: 0, excluded: 0, percent: 80 });
       }
     }
   });
@@ -324,5 +327,24 @@ describe("compactActivitiesModel", () => {
     const personal = model.find((item) => item.key === "manual:manual-class-1")!;
     expect(personal.columns).toMatchObject([{ lessonLabel: "Aula 5", taskLabel: "Projeto" }]);
     expect(personal.rows).toMatchObject([{ name: "Carla", cells: { "manual:manual-class-1:5:projeto": { source: "manual" } } }]);
+  });
+});
+
+describe("atividades liberadas por aluno na grade", () => {
+  it("mostra 100% para quem entregou tudo e as pendências de quem não entregou", () => {
+    const progress = (studentId: string, task: string, state: "submitted" | "missing" | "not_graded") => ({
+      id: `${studentId}-${task}`, external_class_id: "kodland-1", external_student_id: studentId, lesson_id: "lesson-1", task_id: task, task_title: task, state,
+    });
+    const model = compactActivitiesModel({
+      groups: [group()], lessons: [lesson()], reviews: [], manualActivities: [], manualClasses: [], manualStudents: [], complete: true,
+      students: [student({ progress_summary: "200/300" }), student({ id: "student-2", external_id: "external-student-2", name: "Bruno", progress_summary: "100/300" })],
+      taskProgress: [progress("external-student-1", "a", "submitted"), progress("external-student-1", "b", "submitted"), progress("external-student-1", "c", "not_graded"),
+        progress("external-student-2", "a", "submitted"), progress("external-student-2", "b", "missing"), progress("external-student-2", "c", "not_graded")],
+    });
+    const markup = renderToStaticMarkup(<CompactActivitiesGrid model={model} displayMode="complete" onCorrectManual={() => undefined} />);
+    expect(markup).toContain("2/2 · 100%");
+    expect(markup).toContain("1/2 · 1 pendente");
+    expect(markup).toContain("3/4 atividades feitas · 75%");
+    expect(markup).toContain("Atividades de Ana: 2 feitas de 2 liberadas · 100% · 0 pendentes · 1 fora da conta");
   });
 });

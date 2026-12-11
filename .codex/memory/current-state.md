@@ -1,3 +1,16 @@
+## Atividades liberadas por aluno — 11/12/2026
+
+- `lib/student-activity-completion.ts` calcula por aluno e turma: feitas ÷ (feitas + pendentes);
+  `not_graded`, manuais dispensadas/opcionais/não realizadas ficam fora; `unknown` à parte.
+  Grade de Turmas mostra "9/12 · 3 pendentes" sob o nome; cabeçalho da turma soma os alunos.
+  Ranking continua só por pontos. Plano `docs/plans/student-activity-completion-2026-12-11.md`.
+- Aulas antes da primeira presença (≠ UNKNOWN) do aluno na turma ficam fora (confirmado pelo
+  usuário que a Kodland as mostra como não feitas). A aba de atividades agora lê a presença local.
+  Pendente: commit/publicação e comparação com a grade Kodland real. Novidade 2026121101.
+- E2E: 22 falhas preexistentes na suíte completa (seletores antigos, demo-manual, browser-cache).
+- Vitest no Windows: rodar a partir de `C:\...` (drive maiúsculo); com `c:/` falha com
+  "Cannot read properties of undefined (reading 'config')".
+
 ## Firestore só para dados próprios e backup — 02/12/2026
 
 - Decisão do usuário: o banco não espelha mais dados voláteis da Kodland. Removidos o modo

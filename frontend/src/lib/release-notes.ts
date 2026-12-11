@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026121101, date: "2026-12-11", title: "Atividades pendentes por aluno",
+    description: "Na grade de Turmas, cada aluno mostra quantas atividades liberadas já fez e quantas estão pendentes; quem entregou tudo aparece com 100%. Só contam atividades de aulas já realizadas. Atividades sem avaliação, dispensadas ou sem informação da Kodland ficam fora do percentual, então o indicador da turma pode subir em relação ao anterior.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026120201, date: "2026-12-02", title: "Dados da Kodland só no navegador",
     description: "Turmas, alunos, presença, atividades, agenda, extras e folha passam a ser lidos direto da Kodland para a cópia deste navegador, sem gravar no banco a cada atualização. O banco guarda seus dados próprios, o catálogo de cursos e um backup automático diário da cópia; em um navegador novo, Dados e backup oferece restaurar essa cópia. A navegação entre telas ficou mais leve porque a sessão não é recarregada a cada clique.",
     href: "/settings#data", action: "Abrir Dados e backup",
