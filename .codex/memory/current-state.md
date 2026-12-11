@@ -1,3 +1,12 @@
+## Atividades liberadas por aluno — 13/12/2026
+
+- Integração do commit `6e6492b` da branch `feat/firestore-as-backup` sobre a `master` atual.
+  `lib/student-activity-completion.ts` calcula feitas e pendentes por aluno ativo; tarefas sem
+  avaliação, dispensadas, futuras ou anteriores à entrada do aluno ficam fora do percentual.
+  A grade mostra o resultado por aluno e mantém a exportação de ranking e entregas por módulo.
+- Testes unitários e E2E específicos ficam em `student-activity-completion.test.ts`,
+  `corrections-page.test.tsx` e `e2e/activity-completion.spec.ts`. Publicação em validação.
+
 ## Configurações em 4 grupos — 03/12/2026 (branch feat/settings-reorg, base feat/classes-sync-ux)
 
 - `components/settings-page.tsx`: abas Conta, Aulas e agenda (padrões + disponibilidade),
