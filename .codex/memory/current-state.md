@@ -1,3 +1,11 @@
+## Alunos expulsos fora das atividades — 13/12/2026
+
+- `compactActivitiesModel` não recria mais uma linha a partir de `reviews` quando o aluno ainda
+  existe no cadastro da turma com status inativo, inclusive `expelled`. O mesmo filtro já protegia
+  ranking, progresso, contadores e notificações; agora a lista de atividades segue a mesma regra.
+- O contador de pendências também considera somente alunos ativos. Regressão reproduz Henry como
+  expulso com review/progresso antigos. Validação: 867 testes, typecheck, lint e build aprovados.
+
 ## Atividades liberadas por aluno — 13/12/2026
 
 - Integração do commit `6e6492b` da branch `feat/firestore-as-backup` sobre a `master` atual.

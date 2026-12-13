@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026121301, date: "2026-12-13", title: "Alunos expulsos fora das atividades",
+    description: "Alunos com status Expulso deixam de aparecer na lista de alunos, nas atividades pendentes e nos contadores da turma, mesmo quando ainda existem correções antigas sincronizadas.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026121101, date: "2026-12-11", title: "Atividades pendentes por aluno",
     description: "Na grade de Turmas, cada aluno mostra quantas atividades liberadas já fez e quantas estão pendentes; quem entregou tudo aparece com 100%. Só contam atividades de aulas já realizadas. Atividades sem avaliação, dispensadas ou sem informação da Kodland ficam fora do percentual, então o indicador da turma pode subir em relação ao anterior.",
     href: "/classes", action: "Abrir Turmas",
@@ -17,6 +22,11 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: 2026120401, date: "2026-12-04", title: "Atividades liberadas na contagem",
     description: "A porcentagem de atividades feitas da turma e as entregas do ranking passam a contar só as atividades já liberadas, ou seja, das aulas que já começaram. Atividades sem avaliação, como as de só visualizar, contam como feitas.",
+    href: "/classes", action: "Abrir turmas",
+  },
+  {
+    version: 2026120313, date: "2026-12-03", title: "Pendências dos alunos ativos",
+    description: "O contador de atividades pendentes da turma considera somente alunos ativos vinculados àquela turma, inclusive ao buscar atividades.",
     href: "/classes", action: "Abrir turmas",
   },
   {

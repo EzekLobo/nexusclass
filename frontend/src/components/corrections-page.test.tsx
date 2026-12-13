@@ -66,7 +66,7 @@ describe("indicador de atividades feitas por turma", () => {
     });
     const ana = model[0].rows.find(row => row.key === "external-student-1");
     expect(ana?.activityCompletion).toEqual({ done: 3, pending: 1, unknown: 1, excluded: 1, percent: 75 });
-    expect(model[0].rows.find(row => row.key === "inactive")?.activityCompletion).toEqual({ done: 0, pending: 0, unknown: 0, excluded: 0, percent: null });
+    expect(model[0].rows.find(row => row.key === "inactive")).toBeUndefined();
     expect(model[0].activityCompletion).toEqual({ done: 3, pending: 1, unknown: 1, excluded: 1, percent: 75 });
   });
 
@@ -159,6 +159,20 @@ describe("organização da grade por módulos", () => {
 });
 
 describe("compactActivitiesModel", () => {
+  it("não recria aluno expulso a partir de atividades pendentes", () => {
+    const expelled = student({ id: "henry", external_id: "henry", name: "Henry", status: "expelled" });
+    const model = compactActivitiesModel({
+      groups: [group()], students: [student(), expelled], lessons: [lesson()],
+      reviews: [review({ id: "henry-review", external_student_id: "henry", student_name: "Henry" })],
+      taskProgress: [{ id: "henry-progress", external_class_id: "kodland-1", external_student_id: "henry", lesson_id: "lesson-1", task_id: "task-1", task_title: "Atividade", state: "missing" }],
+      manualActivities: [], manualClasses: [], manualStudents: [], complete: true,
+    });
+
+    expect(model[0]?.rows.map(item => item.name)).toEqual(["Ana"]);
+    expect(model[0]?.pendingCount).toBe(0);
+    expect(model[0]?.activityCompletion).toEqual({ done: 0, pending: 0, unknown: 0, excluded: 0, percent: null });
+  });
+
   it.each(["corrected", "missing", "not_graded", "submitted"] as const)("opens the exact student task for a %s progress card, including legacy records", state => {
     const progress = { id: "p", external_class_id: "kodland-1", external_student_id: "external-student-1", lesson_id: "lesson-1", task_id: "task/id", task_title: "Projeto", state };
     const input = { groups: [group()], students: [student()], lessons: [lesson()], reviews: [], manualActivities: [], manualClasses: [], manualStudents: [], complete: true };

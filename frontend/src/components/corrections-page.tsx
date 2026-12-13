@@ -267,6 +267,8 @@ export function compactActivitiesModel({
     }
     for (const review of classReviews) {
       const studentKey = review.external_student_id || review.student_name || review.id;
+      const rosterStudent = students.find(item => item.external_class_id === externalClassId && (item.external_id || item.id) === studentKey);
+      if (rosterStudent && !isActiveKodlandStudent(rosterStudent.status)) continue;
       const row = ensureRow(draft, studentKey, review.student_name);
       const matchedLesson = lessonForReview(review, [...lessons]);
       const lessonKey = matchedLesson?.source_lesson_id || matchedLesson?.id || review.lesson_id || String(review.lesson_number) || review.lesson_title;
@@ -424,7 +426,7 @@ export function compactActivitiesModel({
       const deliveries = byStudent.get(row.key);
       return { name: row.name, points: row.points ?? 0, ...(Object.keys(modules).length ? { modules } : {}), ...(deliveries ? { deliveries } : {}) };
     }),
-    pendingCount: [...draft.rows.values()].reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0),
+    pendingCount: [...draft.rows.values()].filter(row => draft.key.startsWith("kodland:") ? Boolean(row.student && !row.student.hidden && isActiveKodlandStudent(row.student.status)) : row.manualStudent?.active === true).reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0),
     columns: [...draft.columns.values()].sort((first, second) => first.sortKey.localeCompare(second.sortKey, "pt-BR")),
     rows: [...draft.rows.values()].filter(row => !pendingOnly || Object.keys(row.cells).length > 0).sort((first, second) => (first.rank ?? Infinity) - (second.rank ?? Infinity) || first.name.localeCompare(second.name, "pt-BR")),
   };
@@ -455,7 +457,7 @@ export function filterCompactActivitiesModel(model: CompactActivitiesModel, quer
     if (!rows.length) return [];
     const retainedKeys = new Set(rows.flatMap(row => Object.keys(row.cells)));
     return [{ ...item, rows, columns: studentMatched ? item.columns : item.columns.filter(column => retainedKeys.has(column.key)),
-      pendingCount: rows.reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0) }];
+      pendingCount: rows.filter(row => item.key.startsWith("kodland:") ? Boolean(row.student && !row.student.hidden && isActiveKodlandStudent(row.student.status)) : row.manualStudent?.active === true).reduce((count, row) => count + Object.values(row.cells).filter(cell => cell.source === "kodland" || cell.source === "manual" && pendingManualActivities([cell.activity]).length > 0).length, 0) }];
   });
 }
 
