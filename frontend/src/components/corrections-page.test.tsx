@@ -420,6 +420,25 @@ describe("ranking por módulo e entregas no modelo compacto", () => {
     expect(model[0]?.activityCompletion).toMatchObject({ done: 1, pending: 1, percent: 50 });
     expect(model[0]?.ranking?.[0]?.deliveries?.all).toEqual({ done: 1, total: 2 });
   });
+  it("não conta progresso nem correção de aula acima da última dada", () => {
+    const model = compactActivitiesModel({
+      groups: [group()], students: [student({ id: "s1", external_id: "e1", name: "Ana" })],
+      lessons: [
+        lesson({ id: "l1", source_lesson_id: "source-1", lesson_date: "2026-10-01", start_time: "19:00", course_index: 1 }),
+        lesson({ id: "l2", source_lesson_id: "source-2", lesson_date: "2026-10-08", start_time: "19:00", course_index: 2 }),
+      ],
+      taskProgress: [
+        { id: "past", external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "source-1", task_id: "past", task_title: "Passada", state: "delivered" },
+        { id: "future", external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "source-2", task_id: "future", task_title: "Futura", state: "missing" },
+        { id: "unknown", external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "source-99", task_id: "unknown", task_title: "Sem vínculo", state: "missing" },
+      ],
+      reviews: [review({ id: "future-review", external_student_id: "e1", lesson_id: "source-2", lesson_number: 2, task_id: "future-review" })],
+      manualActivities: [], manualClasses: [], manualStudents: [], complete: true,
+      now: Date.parse("2026-10-05T12:00:00Z"),
+    });
+    expect(model[0]?.activityCompletion).toEqual({ done: 1, pending: 0, unknown: 0, excluded: 0, percent: 100 });
+    expect(model[0]?.ranking?.[0]?.deliveries?.all).toEqual({ done: 1, total: 1 });
+  });
   it("conta atividades sem avaliação (só visualização) como feitas", () => {
     const progress = (id: string, state: "missing" | "not_graded" | "corrected") => ({ id, external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "l1", task_id: id, task_title: "Atividade", state });
     const model = compactActivitiesModel({

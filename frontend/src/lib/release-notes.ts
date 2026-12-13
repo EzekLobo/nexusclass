@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026121302, date: "2026-12-13", title: "Atividades limitadas à última aula dada",
+    description: "A contagem e o ranking deixam de considerar atividades de aulas futuras ou sem vínculo comprovado com o cronograma quando a turma já possui uma agenda sincronizada.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026121301, date: "2026-12-13", title: "Alunos expulsos fora das atividades",
     description: "Alunos com status Expulso deixam de aparecer na lista de alunos, nas atividades pendentes e nos contadores da turma, mesmo quando ainda existem correções antigas sincronizadas.",
     href: "/classes", action: "Abrir Turmas",

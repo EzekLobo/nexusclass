@@ -375,6 +375,7 @@ export function compactActivitiesModel({
     for (const review of reviews) {
       if (`kodland:${review.external_class_id || review.external_class_name || "unknown"}` !== classKey || !activeStudent(review.external_class_id, review.external_student_id)) continue;
       const lesson = lessonForReview(review, [...lessons]);
+      if (!lessonActivitiesReleased(lessonList, review.external_class_id, lesson?.id || review.lesson_id, now)) continue;
       const key = taskKey(review.external_class_id, review.external_student_id || review.student_name || review.id, lesson?.id || review.lesson_id, review.task_id || `${review.task_number}:${review.task_title}`);
       // Legacy queue entries confirm submission only when task progress is absent.
       if (!states.has(key)) states.set(key, { state: "done", student: review.external_student_id || review.student_name || review.id, module: compactKodlandLessonLabel(review, lessonList).match(/^M\d+/)?.[0] ?? "" });
@@ -404,7 +405,11 @@ export function compactActivitiesModel({
   };
 
   const releasedTaskProgress = taskProgress.filter(progress => lessonActivitiesReleased([...lessons], progress.external_class_id, progress.lesson_id, now));
-  const completionByClass = studentActivityCompletion({ taskProgress: releasedTaskProgress, reviews, lessons, students, manualActivities, manualStudents, manualOccurrences, attendance, today: new Date(now).toLocaleDateString("sv-SE") });
+  const releasedReviews = reviews.filter(review => {
+    const lesson = lessonForReview(review, [...lessons]);
+    return lessonActivitiesReleased([...lessons], review.external_class_id, lesson?.id || review.lesson_id, now);
+  });
+  const completionByClass = studentActivityCompletion({ taskProgress: releasedTaskProgress, reviews: releasedReviews, lessons, students, manualActivities, manualStudents, manualOccurrences, attendance, today: new Date(now).toLocaleDateString("sv-SE") });
   for (const draft of drafts.values()) {
     const byStudent = completionByClass.get(draft.key);
     for (const row of draft.rows.values()) row.activityCompletion = byStudent?.get(row.key) ?? sumActivityCompletion([]);

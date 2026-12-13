@@ -4,15 +4,23 @@ type TimedLesson = { id: string; source_lesson_id?: string; external_class_id: s
 
 /**
  * Kodland releases a lesson's activities when the lesson starts. An activity counts toward
- * totals only once one occurrence of its lesson has started; without a dated occurrence we
- * cannot tell, so it stays counted.
+ * totals only once one occurrence of its lesson has started. If the class has a schedule,
+ * an unmatched lesson stays out; only legacy classes without dated occurrences fall back.
  */
 export function lessonActivitiesReleased(lessons: readonly TimedLesson[], classId: string, lessonId: string, now: number, timeZone = DEFAULT_SYNC_TIME_ZONE) {
-  const starts = lessons
-    .filter(lesson => lesson.external_class_id === classId && (lesson.id === lessonId || lesson.source_lesson_id === lessonId))
+  const classLessons = lessons.filter(lesson => lesson.external_class_id === classId);
+  const starts = classLessons
+    .filter(lesson => lesson.id === lessonId || lesson.source_lesson_id === lessonId)
     .map(lesson => zonedInstant(lesson.lesson_date.slice(0, 10), lesson.start_time.slice(0, 5), timeZone))
     .filter((start): start is number => start !== null);
-  return !starts.length || starts.some(start => start <= now);
+  if (starts.length) return starts.some(start => start <= now);
+
+  // With a usable schedule, an unknown lesson cannot be proven to have been taught.
+  // Legacy classes without dated occurrences retain the permissive fallback.
+  const hasDatedSchedule = classLessons.some(lesson =>
+    zonedInstant(lesson.lesson_date.slice(0, 10), lesson.start_time.slice(0, 5), timeZone) !== null,
+  );
+  return !hasDatedSchedule;
 }
 
 /** Same rule for own classes: an occurrence's activities count once it has started. */

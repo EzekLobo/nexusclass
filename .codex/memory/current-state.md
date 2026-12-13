@@ -1,3 +1,11 @@
+## Atividades limitadas à última aula dada — 13/12/2026
+
+- A contagem individual, o total da turma e as entregas exportadas no ranking só aceitam
+  progresso ou correções vinculados a uma aula cujo horário já começou. Quando a turma possui
+  cronograma sincronizado, IDs de aula desconhecidos ficam fora da conta por não comprovarem que
+  a aula foi dada; turmas legadas sem nenhuma data mantêm o fallback anterior.
+- Regressões cobrem aula passada, futura, correção futura e atividade sem vínculo com o cronograma.
+
 ## Alunos expulsos fora das atividades — 13/12/2026
 
 - `compactActivitiesModel` não recria mais uma linha a partir de `reviews` quando o aluno ainda

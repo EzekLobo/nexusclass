@@ -16,9 +16,10 @@ describe("atividades liberadas", () => {
     expect(lessonActivitiesReleased(lessons, "kodland-1", "l3", now, tz)).toBe(false);
     expect(lessonActivitiesReleased(lessons, "kodland-1", "l4", now, tz)).toBe(false);
   });
-  it("mantém a atividade quando a aula não tem data conhecida", () => {
-    expect(lessonActivitiesReleased(lessons, "kodland-1", "sem-aula", now, tz)).toBe(true);
+  it("exige vínculo com a agenda quando a turma tem cronograma e preserva o fallback legado", () => {
+    expect(lessonActivitiesReleased(lessons, "kodland-1", "sem-aula", now, tz)).toBe(false);
     expect(lessonActivitiesReleased([lesson("l5", "")], "kodland-1", "l5", now, tz)).toBe(true);
+    expect(lessonActivitiesReleased([], "kodland-1", "sem-aula", now, tz)).toBe(true);
   });
   it("aula reagendada conta quando qualquer ocorrência já começou", () => {
     expect(lessonActivitiesReleased([lesson("l6", "2026-12-10"), lesson("l6", "2026-12-01")], "kodland-1", "l6", now, tz)).toBe(true);
