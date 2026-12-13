@@ -5,7 +5,10 @@
   avaliação, dispensadas, futuras ou anteriores à entrada do aluno ficam fora do percentual.
   A grade mostra o resultado por aluno e mantém a exportação de ranking e entregas por módulo.
 - Testes unitários e E2E específicos ficam em `student-activity-completion.test.ts`,
-  `corrections-page.test.tsx` e `e2e/activity-completion.spec.ts`. Publicação em validação.
+  `corrections-page.test.tsx` e `e2e/activity-completion.spec.ts`. Validação final: 866 testes
+  unitários, typecheck, lint, build e 3 E2E (320/390/1440 px). Commit `bcf72a0` publicado pela
+  Vercel com sucesso em 13/12/2026; produção respondeu HTTP 200 e serviu a nota `2026121101` e o
+  indicador individual. Comparação com dados reais da conta Kodland ainda requer sessão autenticada.
 
 ## Configurações em 4 grupos — 03/12/2026 (branch feat/settings-reorg, base feat/classes-sync-ux)
 
