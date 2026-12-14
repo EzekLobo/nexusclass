@@ -3,6 +3,7 @@ import type { KodlandTaskProgress } from "@/lib/kodland-task-progress";
 import type { ManualOccurrence } from "@/lib/manual-operations";
 import { pendingManualActivities, type ManualActivity } from "@/lib/manual-pedagogy";
 import type { ManualStudent } from "@/lib/manual-teaching";
+import { lessonActivitiesReleased, occurrenceStarted } from "@/lib/activity-release";
 import { isActiveKodlandStudent } from "@/lib/student-ranking";
 
 /**
@@ -104,7 +105,7 @@ export function studentActivityCompletion({
   manualOccurrences = [],
   attendance = [],
   enrollmentFromAttendance = true,
-  today = new Date().toLocaleDateString("sv-SE"),
+  now = Date.now(),
 }: {
   taskProgress: readonly KodlandTaskProgress[];
   reviews: readonly KodlandReview[];
@@ -120,8 +121,8 @@ export function studentActivityCompletion({
    * (confirmed by the user on 11/12/2026). Students without attendance keep every lesson.
    */
   enrollmentFromAttendance?: boolean;
-  /** YYYY-MM-DD, local date. */
-  today?: string;
+  /** Exact instant used to decide whether the linked lesson has started. */
+  now?: number;
 }): Map<string, Map<string, ActivityCompletion>> {
   const states = new Map<string, { classKey: string; studentKey: string; state: TaskState }>();
   const put = (classKey: string, studentKey: string, task: unknown[], state: TaskState, onlyIfMissing = false) => {
@@ -173,6 +174,7 @@ export function studentActivityCompletion({
   for (const progress of taskProgress) {
     const classId = progress.external_class_id, studentId = progress.external_student_id;
     if (!countsStudent(classId, studentId)) continue;
+    if (!lessonActivitiesReleased(lessons, classId, progress.lesson_id, now)) continue;
     const state = beforeEnrollment(classId, studentId, progress.lesson_id) ? "excluded" : kodlandProgressState(progress.state);
     put(`kodland:${classId}`, studentId, [lessonKey(classId, progress.lesson_id), progress.task_id], state);
   }
@@ -181,6 +183,7 @@ export function studentActivityCompletion({
     const studentId = review.external_student_id || review.student_name || review.id;
     if (!countsStudent(review.external_class_id, studentId)) continue;
     const lesson = lessonForReview(review, lessons);
+    if (!lessonActivitiesReleased(lessons, review.external_class_id, lesson?.id || review.lesson_id, now)) continue;
     // Correction queue items prove submission only when progress is absent.
     put(`kodland:${classId}`, studentId, [lessonKey(review.external_class_id, lesson?.id || review.lesson_id), review.task_id || `${review.task_number}:${review.task_title}`], "done", true);
   }
@@ -191,8 +194,8 @@ export function studentActivityCompletion({
     if (!activeManual.has(activity.student_id)) continue;
     const done = ["submitted", "corrected", "completed"].includes(activity.status) || pendingManualActivities([activity]).length > 0;
     const occurrence = occurrences.get(activity.occurrence_id);
-    const notReleased = occurrence && (occurrence.status === "cancelled" || occurrence.status === "rescheduled" || (occurrence.status === "planned" && occurrence.lesson_date > today));
-    const state: TaskState = activity.exempt || activity.required === false ? "excluded" : done ? "done" : notReleased ? "excluded" : "pending";
+    const notReleased = occurrence && (occurrence.status === "cancelled" || occurrence.status === "rescheduled" || !occurrenceStarted(occurrence, now));
+    const state: TaskState = activity.exempt || activity.required === false || notReleased ? "excluded" : done ? "done" : "pending";
     put(`manual:${activity.class_id}`, activity.student_id, [activity.occurrence_id, activity.title.trim().toLocaleLowerCase("pt-BR")], state);
   }
 

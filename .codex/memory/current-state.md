@@ -4,7 +4,9 @@
   progresso ou correções vinculados a uma aula cujo horário já começou. Quando a turma possui
   cronograma sincronizado, IDs de aula desconhecidos ficam fora da conta por não comprovarem que
   a aula foi dada; turmas legadas sem nenhuma data mantêm o fallback anterior.
-- Regressões cobrem aula passada, futura, correção futura e atividade sem vínculo com o cronograma.
+- O bloqueio também fica dentro do cálculo compartilhado e cobre dever de casa. Em turmas próprias,
+  até uma atividade concluída antecipadamente permanece fora da conta enquanto sua aula for futura;
+  ocorrências legadas sem horário usam o início do dia. Regressões cobrem todos esses casos.
 
 ## Alunos expulsos fora das atividades — 13/12/2026
 

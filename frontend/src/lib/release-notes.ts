@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026121303, date: "2026-12-13", title: "Deveres de casa após a aula",
+    description: "Atividades de casa e qualquer outro tipo de atividade só entram nos totais e no ranking quando a aula vinculada já foi ministrada, inclusive nas turmas próprias.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026121302, date: "2026-12-13", title: "Atividades limitadas à última aula dada",
     description: "A contagem e o ranking deixam de considerar atividades de aulas futuras ou sem vínculo comprovado com o cronograma quando a turma já possui uma agenda sincronizada.",
     href: "/classes", action: "Abrir Turmas",

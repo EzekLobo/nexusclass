@@ -409,7 +409,7 @@ export function compactActivitiesModel({
     const lesson = lessonForReview(review, [...lessons]);
     return lessonActivitiesReleased([...lessons], review.external_class_id, lesson?.id || review.lesson_id, now);
   });
-  const completionByClass = studentActivityCompletion({ taskProgress: releasedTaskProgress, reviews: releasedReviews, lessons, students, manualActivities, manualStudents, manualOccurrences, attendance, today: new Date(now).toLocaleDateString("sv-SE") });
+  const completionByClass = studentActivityCompletion({ taskProgress: releasedTaskProgress, reviews: releasedReviews, lessons, students, manualActivities, manualStudents, manualOccurrences, attendance, now });
   for (const draft of drafts.values()) {
     const byStudent = completionByClass.get(draft.key);
     for (const row of draft.rows.values()) row.activityCompletion = byStudent?.get(row.key) ?? sumActivityCompletion([]);

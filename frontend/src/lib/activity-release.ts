@@ -24,8 +24,10 @@ export function lessonActivitiesReleased(lessons: readonly TimedLesson[], classI
 }
 
 /** Same rule for own classes: an occurrence's activities count once it has started. */
-export function occurrenceStarted(occurrence: { lesson_date: string; start_time: string } | undefined, now: number, timeZone = DEFAULT_SYNC_TIME_ZONE) {
+export function occurrenceStarted(occurrence: { lesson_date?: string; start_time?: string } | undefined, now: number, timeZone = DEFAULT_SYNC_TIME_ZONE) {
   if (!occurrence) return true;
-  const start = zonedInstant(occurrence.lesson_date.slice(0, 10), occurrence.start_time.slice(0, 5), timeZone);
+  const date = String(occurrence.lesson_date ?? "").slice(0, 10);
+  if (!date) return true;
+  const start = zonedInstant(date, String(occurrence.start_time || "00:00").slice(0, 5), timeZone);
   return start === null || start <= now;
 }

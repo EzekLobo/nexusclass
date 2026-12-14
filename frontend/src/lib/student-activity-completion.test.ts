@@ -130,7 +130,7 @@ describe("studentActivityCompletion — Kodland", () => {
 
 describe("studentActivityCompletion — turmas próprias", () => {
   const manual = (manualActivities: ManualActivity[], manualOccurrences: ManualOccurrence[] = []) =>
-    studentActivityCompletion({ ...base, manualActivities, manualOccurrences, manualStudents: [manualStudent("ms1"), manualStudent("off", false)], today: "2026-12-11" }).get("manual:m1")?.get("ms1");
+    studentActivityCompletion({ ...base, manualActivities, manualOccurrences, manualStudents: [manualStudent("ms1"), manualStudent("off", false)], now: Date.parse("2026-12-11T12:00:00Z") }).get("manual:m1")?.get("ms1");
 
   it("tira dispensadas, opcionais e aulas não realizadas; conta entregas e pendências liberadas", () => {
     const occurrences = [
@@ -151,7 +151,7 @@ describe("studentActivityCompletion — turmas próprias", () => {
       activity("adiantada", { occurrence_id: "o-future", status: "completed" }),
       activity("inativo", { student_id: "off" }),
     ], occurrences);
-    expect(result).toEqual({ done: 4, pending: 3, unknown: 0, excluded: 4, percent: 57 });
+    expect(result).toEqual({ done: 3, pending: 3, unknown: 0, excluded: 5, percent: 50 });
   });
 });
 

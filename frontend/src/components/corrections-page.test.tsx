@@ -425,7 +425,7 @@ describe("ranking por módulo e entregas no modelo compacto", () => {
       groups: [group()], students: [student({ id: "s1", external_id: "e1", name: "Ana" })],
       lessons: [
         lesson({ id: "l1", source_lesson_id: "source-1", lesson_date: "2026-10-01", start_time: "19:00", course_index: 1 }),
-        lesson({ id: "l2", source_lesson_id: "source-2", lesson_date: "2026-10-08", start_time: "19:00", course_index: 2 }),
+        lesson({ id: "l2", source_lesson_id: "source-2", lesson_date: "2026-10-08", start_time: "19:00", course_index: 2, homework_url: "https://learn.kodland.org/pt/task/future/teacher/do" }),
       ],
       taskProgress: [
         { id: "past", external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "source-1", task_id: "past", task_title: "Passada", state: "delivered" },
@@ -438,6 +438,7 @@ describe("ranking por módulo e entregas no modelo compacto", () => {
     });
     expect(model[0]?.activityCompletion).toEqual({ done: 1, pending: 0, unknown: 0, excluded: 0, percent: 100 });
     expect(model[0]?.ranking?.[0]?.deliveries?.all).toEqual({ done: 1, total: 1 });
+    expect(model[0]?.columns.find(column => column.taskLabel === "Futura")?.kind).toBe("homework");
   });
   it("conta atividades sem avaliação (só visualização) como feitas", () => {
     const progress = (id: string, state: "missing" | "not_graded" | "corrected") => ({ id, external_class_id: "kodland-1", external_student_id: "e1", lesson_id: "l1", task_id: id, task_title: "Atividade", state });
