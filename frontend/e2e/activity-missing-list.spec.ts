@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 for (const [width, emptyCurrent] of [[320, false], [390, false], [1440, false], [390, true]] as const) test(`mensagem lista não entregas por módulo sem perder edição (${width}px, vazio=${emptyCurrent})`, async ({ page }) => {
  await page.setViewportSize({width,height:900});
  await page.goto('/demo#corrections');
- await expect(page.getByRole('button',{name:'Compacto',exact:true})).toBeVisible();
+ await expect(page.getByRole('tab',{name:'Alunos',exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>!!localStorage.getItem('nexusclass.demo.v2'))).toBe(true);
  const className=await page.evaluate((emptyCurrent)=>{
   const state=JSON.parse(localStorage.getItem('nexusclass.demo.v2')!); const s=state.snapshot;
@@ -14,10 +14,10 @@ for (const [width, emptyCurrent] of [[320, false], [390, false], [1440, false], 
   s.manualActivities.push({...base,id:'demo-manual-qa-delivered',occurrence_id:'demo-manual-qa-occ-2',title:'Já entregue',status:'submitted',submission_text:'Minha entrega'});
   localStorage.setItem('nexusclass.demo.v2',JSON.stringify(state));return classroom.name;
  }, emptyCurrent);
- await page.reload(); await page.getByRole('button',{name:'Compacto',exact:true}).click();
+ await page.reload(); await expect(page.getByRole('tab',{name:'Alunos',exact:true})).toBeVisible();
  const group=page.locator('details.compact-activities-class').filter({hasText:className});
  await group.locator('summary').click();
- await group.getByRole('button',{name:/Mensagem aos responsáveis de/}).first().click();
+ await group.getByRole('button',{name:/^Mensagem para /}).first().click();
  const modal=page.getByRole('dialog',{name:'Mensagem pelo WhatsApp',exact:true});
  await modal.getByLabel('Mensagem',{exact:true}).fill('Texto personalizado.');
  await modal.getByRole('checkbox',{name:'Listar atividades não feitas'}).check();

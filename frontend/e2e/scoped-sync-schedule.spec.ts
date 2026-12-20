@@ -42,8 +42,9 @@ for (const width of [320, 390, 1440]) {
       window.open = ((url: string | URL | undefined) => { window.__scheduleOpenedCalls.push(String(url)); return null; }) as typeof window.open;
     });
     await page.addScriptTag({ content: fixtureScript });
-    const details = page.getByRole("button", { name: "Abrir detalhes de Turma de teste", exact: true });
-    const icon = page.getByRole("link", { name: "Chamada disponível para Abrir detalhes de Turma de teste. Abrir chamada", exact: true });
+    const details = page.getByRole("button", { name: /^Abrir detalhes de Turma de teste(,|$)/ });
+    // The label also names the lesson code and "próxima aula" (see week-schedule.test.tsx).
+    const icon = page.getByRole("link", { name: /^Chamada disponível para Abrir detalhes de Turma de teste(,.*)?\. Abrir chamada$/ });
     await expect(icon, fixtureErrors.join("\n")).toBeVisible();
     await icon.scrollIntoViewIfNeeded();
     await expect(icon).toBeInViewport();

@@ -17,7 +17,7 @@ test("IndexedDB mantém dados após recarga e separa contas", async ({ page }) =
   const api = new Function(code)() as typeof import("../src/lib/kodland-browser-cache");
   return { a:await api.readKodlandBrowserRows("account-a","kodland_groups"), b:await api.readKodlandBrowserRows("account-b","kodland_groups"), own:await api.readKodlandBrowserRows("account-a","payments") };
  },code);
- expect(result.a).toEqual([{id:"g",title:"Turma persistida"}]);expect(result.b).toBeNull();expect(result.own).toBeNull();
+ expect(result.a).toEqual([{id:"g",title:"Turma persistida"}]);expect(result.b).toEqual([]);expect(result.own).toBeNull();
 });
 test("transação recusada preserva cópia anterior e não confirma uma conta trocada", async ({ page }) => {
  await page.goto("/demo");
