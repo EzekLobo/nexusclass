@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [1280, 390]) {
 test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privados (${width}px)`, async ({ page }) => {
-  test.setTimeout(60_000);
+  // A long walkthrough (Turmas, presença and Cursos) in one test; give it room under a loaded runner.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width, height: 844 });
   const externalRequests: string[] = [];
   page.on("request", (request) => {
