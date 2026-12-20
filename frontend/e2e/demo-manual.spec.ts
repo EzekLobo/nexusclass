@@ -16,8 +16,12 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   const personalClass = page.locator("details.compact-activities-class").filter({ has: page.getByRole("heading", { name: "Matemática particular", exact: true }) });
   await expect(personalClass).toBeVisible();
   await expect(page.getByRole("button", { name: "Ações da turma Matemática particular" })).toBeVisible();
-  await page.getByRole("button", { name: "Abrir busca" }).click();
   const search = page.getByRole("textbox", { name: "Buscar correção" });
+  // Under a cold dev server the first click can land before the toolbar hydrates.
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.getByRole("button", { name: "Abrir busca" }).click();
+    await expect(search).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await search.fill("Helena");
   await expect(personalClass).toBeVisible();
   await search.fill("inexistente");
