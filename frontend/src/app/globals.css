@@ -4065,8 +4065,10 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .compact-activity-submitted { border-color: rgb(255 190 62 / 70%); background: rgb(194 118 12 / 35%); }
 .compact-activity-corrected { border-color: rgb(80 200 150 / 60%); background: rgb(20 110 80 / 30%); }
 
-.weekly-schedule[aria-busy="true"] .week-grid { display: none; }
-.schedule-refresh-state { min-height: 160px; display: grid; place-items: center; color: var(--muted); }
+/* Stale-while-revalidate: a background refresh keeps the saved week visible instead of hiding it. */
+.weekly-schedule[aria-busy="true"] .week-grid { opacity: .72; transition: opacity .2s ease; }
+.schedule-refresh-state { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .82rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .weekly-schedule[aria-busy="true"] .week-grid { transition: none; } }
 
 .student-contact-shortcut { display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; color: var(--primary); background: none; cursor: pointer; text-decoration: none; }
 .student-contact-shortcut:hover { background: rgb(105 215 255 / 10%); }
@@ -4079,3 +4081,31 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .settings-slack-card > section { gap: 14px; font-size: .86rem; }
 .settings-slack-card > section > p, .settings-slack-card > section > ul { margin: 0; }
 .settings-slack-card > section > ul { padding-left: 18px; font-size: .78rem; }
+
+/* Loading placeholders keep the final layout while data arrives. */
+.skeleton-block { display: block; border-radius: 8px; background: linear-gradient(90deg, rgb(105 215 255 / 6%) 25%, rgb(105 215 255 / 14%) 50%, rgb(105 215 255 / 6%) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+.skeleton-line { width: 60%; height: 12px; }
+.skeleton-number { width: 40%; height: 28px; margin-top: 10px; }
+.skeleton-title { width: 180px; height: 22px; }
+.skeleton-entry { height: 52px; margin-top: 8px; }
+.skeleton-entry.is-short { width: 70%; }
+.dashboard-finance-skeleton { display: grid; gap: 12px; }
+.dashboard-finance-skeleton > p { margin: 0; }
+@keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-block { animation: none; } }
+/* Busca global (Ctrl+K) */
+.header-search-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.header-search-button kbd { padding: 1px 6px; border: 1px solid #1d3556; border-radius: 6px; font: inherit; font-size: .72rem; color: var(--muted); }
+@media (max-width: 720px) { .header-search-button span, .header-search-button kbd { display: none; } .header-search-button { min-width: 44px; justify-content: center; } }
+.modal-dialog.global-search-modal { width: min(640px, calc(100vw - 24px)); }
+.global-search-input { width: 100%; min-height: 44px; font-size: 1rem; }
+.global-search-results { list-style: none; margin: 10px 0 0; padding: 0; max-height: min(60vh, 460px); overflow-y: auto; display: grid; gap: 2px; }
+.global-search-result { display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.global-search-result.is-active { background: rgb(105 215 255 / 10%); }
+.global-search-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.global-search-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgb(105 215 255 / 8%); color: var(--primary); flex: none; }
+.global-search-text { display: grid; min-width: 0; }
+.global-search-text strong, .global-search-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-text small { color: var(--muted); }
+.global-search-action { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; }
+.global-search-hint { margin: 10px 0 0; font-size: .78rem; }

@@ -10,6 +10,21 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026122003, date: "2026-12-20", title: "Busca rápida com Ctrl+K",
+    description: "Em qualquer tela, Ctrl+K (ou o botão Buscar no topo) encontra aluno, turma ou página pelo nome, sem acento. Enter abre Turmas já filtrada pelo resultado, e alunos com telefone têm atalho para o WhatsApp.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
+    version: 2026122002, date: "2026-12-20", title: "Pagamentos sem espera",
+    description: "A tela de Pagamentos mostra a última consulta salva assim que abre e atualiza com a Kodland em segundo plano, com um aviso enquanto a atualização acontece.",
+    href: "/payments", action: "Abrir Pagamentos",
+  },
+  {
+    version: 2026122001, date: "2026-12-20", title: "Grade do Resumo sem espera",
+    description: "A grade de horários aparece assim que os dados salvos são lidos, sem esperar os pagamentos. Durante a atualização automática a grade continua visível, e ao voltar para o Resumo a última versão aparece na hora enquanto é atualizada.",
+    href: "/dashboard", action: "Abrir Resumo",
+  },
+  {
     version: 2026121303, date: "2026-12-13", title: "Deveres de casa após a aula",
     description: "Atividades de casa e qualquer outro tipo de atividade só entram nos totais e no ranking quando a aula vinculada já foi ministrada, inclusive nas turmas próprias.",
     href: "/classes", action: "Abrir Turmas",

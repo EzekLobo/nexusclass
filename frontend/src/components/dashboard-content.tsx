@@ -120,8 +120,11 @@ export function DashboardContent(props: DashboardContentProps) {
   };
   if (props.state === "loading")
     return (
-      <section className="dashboard-state" aria-busy="true">
-        <p className="muted">Sincronizando seu resumo financeiro…</p>
+      <section className="panel dashboard-finance-skeleton" aria-busy="true">
+        <p className="muted" role="status">Sincronizando seu resumo financeiro…</p>
+        <div className="metric-grid" aria-hidden="true">
+          {[0, 1, 2].map((item) => <article key={item} className="metric-card"><span className="skeleton-block skeleton-line" /><span className="skeleton-block skeleton-number" /></article>)}
+        </div>
       </section>
     );
   if (props.state === "error")

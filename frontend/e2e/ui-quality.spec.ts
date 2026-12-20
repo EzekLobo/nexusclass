@@ -253,7 +253,7 @@ for (const width of [320, 390, 520, 768]) {
     await expect(page.getByText("Integração Kodland ativada.", { exact: true })).toBeVisible();
       await page.getByRole("link", { name: "Turmas", exact: true }).click();
     await page.getByRole("tab", { name: "Presença", exact: true }).click();
-    const controls = [page.getByRole("button", { name: "Abrir filtros" }), page.getByRole("button", { name: "Abrir busca" }), page.getByRole("button", { name: "Atualizar correções", exact: true })];
+    const controls = [page.getByRole("button", { name: "Abrir filtros" }), page.getByRole("button", { name: "Abrir busca" }), page.getByRole("button", { name: "Atualizar presença", exact: true })];
     const boxes = [];
     for (const control of controls) {
       await expect(control).toBeVisible();

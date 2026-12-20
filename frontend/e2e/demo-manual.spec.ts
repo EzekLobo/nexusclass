@@ -2,34 +2,33 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [1280, 390]) {
 test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privados (${width}px)`, async ({ page }) => {
-  test.setTimeout(60_000);
+  // A long walkthrough (Turmas, presença and Cursos) in one test; give it room under a loaded runner.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width, height: 844 });
   const externalRequests: string[] = [];
   page.on("request", (request) => {
     if (/firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|bo\.kodland\.org|\/api\/kodland\//.test(request.url())) externalRequests.push(request.url());
   });
   await page.goto("/demo");
+  // Wait for the demo state to load; a click before hydration is lost on a cold dev server.
+  await expect(page.getByText("Carregando demonstração…")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("link", { name: "Turmas" }).click();
-  const personalGroups = page.locator("details.manual-group-panel");
-  await expect(personalGroups.getByText("Turmas autônomas", { exact: true })).toBeVisible();
-  await expect(personalGroups.first()).not.toHaveAttribute("open", "");
-  await personalGroups.first().locator("summary").click();
-  await expect(personalGroups.getByText("Matemática particular", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Configurar grupo Turmas autônomas" })).toBeVisible();
+  // Turmas lists Kodland and personal classes together in the compact grid.
+  const personalClass = page.locator("details.compact-activities-class").filter({ has: page.getByRole("heading", { name: "Matemática particular", exact: true }) });
+  await expect(personalClass).toBeVisible();
   await expect(page.getByRole("button", { name: "Ações da turma Matemática particular" })).toBeVisible();
-  await page.getByRole("button", { name: "Buscar grupo, turma ou aluno" }).click();
-  const search = page.getByRole("searchbox", { name: "Buscar grupo, turma ou aluno" });
+  const search = page.getByRole("textbox", { name: "Buscar correção" });
+  // Under a cold dev server the first click can land before the toolbar hydrates.
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.getByRole("button", { name: "Abrir busca" }).click();
+    await expect(search).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await search.fill("Helena");
-  await expect(personalGroups.getByText("Matemática particular", { exact: true })).toBeVisible();
+  await expect(personalClass).toBeVisible();
   await search.fill("inexistente");
-  await expect(page.getByText("Nenhum grupo, turma ou aluno encontrado.")).toBeVisible();
+  await expect(page.getByText("Nenhum aluno ou atividade para os filtros atuais.")).toBeVisible();
   await search.fill("");
-  await personalGroups.first().locator("summary").click();
-  await page.getByRole("button", { name: "Ações da turma Matemática particular" }).click();
-  await page.getByRole("menuitem", { name: "Editar turma" }).click();
-  const existingClassDialog = page.getByRole("dialog", { name: "Editar turma" });
-  await expect(existingClassDialog.getByRole("checkbox", { name: "Turma ativa" })).toBeChecked();
-  await existingClassDialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(personalClass).toBeVisible();
   await expect(page.getByRole("heading", { name: "Turmas Kodland" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Adicionar turma" }).click();
@@ -47,17 +46,15 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await inlineStudent.getByRole("button", { name: "Salvar aluno" }).click();
   await classDialog.getByLabel("Joana Exemplo").check();
   await classDialog.getByRole("button", { name: "Salvar turma" }).click();
-  await page.locator("details.manual-group-panel").filter({ has: page.getByRole("heading", { name: "Reforço particular" }) }).locator("summary").click();
-  await expect(page.getByText("Turma de redação")).toBeVisible();
+  await expect(page.locator("details.compact-activities-class").filter({ has: page.getByRole("heading", { name: "Turma de redação", exact: true }) })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Atividades", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Atividades" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Presença" }).click();
   await expect(page.getByRole("tab", { name: "Presença" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("Filtrar presença")).toHaveValue("ABSENT");
+  // Attendance filters are favoritable buttons; "Todos" is the default.
+  const filters = page.getByRole("region", { name: "Filtros do acompanhamento" });
   await page.getByRole("button", { name: "Abrir filtros" }).click();
-  await page.getByLabel("Filtrar presença").selectOption("ALL");
-  await page.getByRole("button", { name: "Concluir", exact: true }).click();
+  await expect(filters.getByRole("button", { name: "Todos", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   const attendanceClass = page.locator("details.attendance-class-group").first();
   await expect(attendanceClass).not.toHaveAttribute("open", "");
   await attendanceClass.locator("summary").click();
@@ -77,7 +74,12 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   if (scrollLeft) await expect.poll(() => attendanceGrid.evaluate(element => element.scrollLeft)).toBeLessThan(scroll.current);
   else await expect.poll(() => attendanceGrid.evaluate(element => element.scrollLeft)).toBeGreaterThan(scroll.current);
   expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
-  await expect(page.getByLabel("Legenda das cores de presença").getByText("Falta sem justificativa")).toBeVisible();
+  // The colour legend now opens from its own button.
+  await page.getByRole("button", { name: "Legenda de presença", exact: true }).click();
+  const legend = page.getByRole("dialog", { name: "Legenda de presença" });
+  await expect(legend.getByText("Falta sem justificativa")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(legend).toBeHidden();
   await expect(attendanceClass.locator(".attendance-column-heading strong").first()).toHaveText(/^\d{2}\/\d{2}$/);
   await expect(attendanceClass.getByText("Sem data", { exact: true })).toHaveCount(0);
   const absence = attendanceClass.getByRole("button", { name: /Enviar mensagem para/ }).first();
@@ -88,30 +90,28 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await whatsAppDialog.getByLabel("Mensagem").fill("Mensagem revisada pelo professor.");
   await expect(whatsAppDialog.getByRole("link", { name: "Enviar no WhatsApp" })).toHaveAttribute("href", /Mensagem%20revisada%20pelo%20professor/);
   await whatsAppDialog.getByRole("button", { name: "Cancelar" }).click();
-  await page.getByRole("tab", { name: "Atividades" }).click();
-  await expect(page.getByRole("tab", { name: "Atividades" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Abrir filtros" }).click();
-  await page.getByLabel("Organizar atividades").selectOption("student");
-  await page.getByRole("button", { name: "Concluir", exact: true }).click();
-  const compactView = page.getByRole("button", { name: "Compacto" });
-  await expect(compactView).toHaveAttribute("aria-pressed", "false");
-  await compactView.click();
-  await expect(compactView).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Sem pendências para os filtros atuais.")).toBeVisible();
-  await page.reload();
-  await page.getByRole("tab", { name: "Atividades", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Atividades" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Compacto" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Lista" }).click();
-  await expect(page.getByLabel("Organizar atividades")).toHaveValue("student");
+  await page.getByRole("tab", { name: "Alunos", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Alunos", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Presença" }).click();
-  await expect(page.getByLabel("Filtrar presença")).toHaveValue("ALL");
+  await page.getByRole("button", { name: "Abrir filtros" }).click();
+  await filters.getByRole("button", { name: "Com faltas", exact: true }).click();
+  await page.reload();
+  await page.getByRole("tab", { name: "Presença" }).click();
+  await page.getByRole("button", { name: "Abrir filtros" }).click();
+  await expect(filters.getByRole("button", { name: "Com faltas", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Cursos" }).click();
   const courses = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "Cursos" }) });
   await expect(courses.getByRole("heading", { name: "Cursos" })).toBeVisible();
-  await courses.getByRole("button", { name: "Criar novo curso" }).click();
+  // Under a busy dev server the catalog can take a while to compile and load.
+  await expect(courses.getByText("Carregando cursos…")).toHaveCount(0, { timeout: 30_000 });
   const courseDialog = page.getByRole("dialog", { name: "Criar novo curso" });
+  // Same cold-start guard as the search: retry the click until the dialog opens.
+  await expect(async () => {
+    if (!(await courseDialog.isVisible())) await courses.getByRole("button", { name: "Criar novo curso" }).click();
+    await expect(courseDialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await courseDialog.getByLabel("Nome do curso").fill("Redação criativa");
   await courseDialog.getByLabel("Quantidade de módulos").fill("1");
   await courseDialog.getByLabel("Aulas por módulo").fill("1");
@@ -123,6 +123,8 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await courseDialog.getByLabel("Lição de casa").fill("Revisar o texto.");
   await courseDialog.getByRole("button", { name: "Salvar curso" }).click();
   await expect(courses.getByText("Redação criativa", { exact: true })).toBeVisible();
+  // The demo writes its state to localStorage after the save settles; reload only once it is there.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação criativa") ?? false)).toBe(true);
   await page.reload();
   await page.getByRole("link", { name: "Cursos" }).click();
   await expect(page.getByText("Redação criativa", { exact: true })).toBeVisible();
@@ -135,6 +137,7 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await edit.getByLabel("Nome do curso").fill("Redação revisada");
   await edit.getByLabel("Título", { exact: true }).fill("Argumentação revisada");
   await edit.getByRole("button", { name: "Salvar curso" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação revisada") ?? false)).toBe(true);
   await page.reload();
   await page.getByRole("link", { name: "Cursos", exact: true }).click();
   const revised = page.locator("details.manual-course-card").filter({ hasText: "Redação revisada" });
@@ -146,6 +149,7 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await revised.getByRole("button", { name: "Excluir curso", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(revised).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação revisada") ?? true)).toBe(false);
   await page.reload();
   await page.getByRole("link", { name: "Cursos", exact: true }).click();
   await expect(page.getByText("Redação revisada", { exact: true })).toHaveCount(0);

@@ -15,6 +15,7 @@ import { GuidedTourDialog, useGuidedTour } from "@/components/guided-tour";
 import { AccessTelemetry, endStoredAccessSession } from "@/components/access-telemetry";
 import { ReleaseNotesProvider } from "@/components/release-notes";
 import { HolidayCalendarDialog } from "@/components/holiday-calendar-dialog";
+import { GlobalSearch } from "@/components/global-search";
 
 const SIDEBAR_COLLAPSED_KEY = "nexusclass.sidebar-collapsed";
 
@@ -148,6 +149,7 @@ export function Shell({ user, children }: { user: User; children: ReactNode }) {
       <AccessTelemetry user={user} pathname={pathname} />
       <ShellFrame user={user} pathname={pathname} onLogout={logout} headerActions={
         <>
+          <GlobalSearch />
           <button className="button button-ghost header-calendar-button" type="button" aria-label="Abrir calendário de feriados" title="Feriados" onClick={() => setHolidayCalendarOpen(true)}>
             <CalendarDays size={18} strokeWidth={2.2} aria-hidden="true" />
             <span>Feriados</span>
