@@ -1,4 +1,5 @@
 "use client";
+import { RefreshCw } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -107,6 +108,7 @@ export function PaymentsContent({ adapter }: { adapter?: PaymentsAdapter } = {})
   const automaticEntryStarted = useRef(false);
   const detailPaymentDate = useRef<string | null>(null);
   const [automaticStatus, setAutomaticStatus] = useState("");
+  const [entrySyncing, setEntrySyncing] = useState(false);
   const [confirmReverse, setConfirmReverse] = useState<boolean | null>(null);
   const [items, setItems] = useState<DashboardPayment[]>([]),
     [detail, setDetail] = useState<PaymentDetail | null>(null),
@@ -167,35 +169,44 @@ export function PaymentsContent({ adapter }: { adapter?: PaymentsAdapter } = {})
     try {
       do {
         reloadRequested.current = false;
-        let loaded = await readWithDeadline(() => paymentActions.list(), "Pagamentos");
-        let loadedItems = loaded.items;
+        const apply = (loaded: Awaited<ReturnType<typeof paymentActions.list>>) => {
+          hasLoaded.current = true;
+          const loadedItems = loaded.items;
+          const nextFocus =
+            loadedItems.find(
+              (item) => item.payment_date > new Date().toISOString().slice(0, 10),
+            ) ?? loadedItems.at(-1) ?? null;
+          setItems(loadedItems);
+          setForecast(loaded.next_month_forecast);
+          setFocusedPaymentDate((current) =>
+            current && loadedItems.some((item) => item.payment_date === current)
+              ? current
+              : nextFocus?.payment_date ?? null,
+          );
+        };
+        const loaded = await readWithDeadline(() => paymentActions.list(), "Pagamentos");
+        if (run !== loadGeneration.current) return;
+        // Show the saved payments first; the Kodland refresh below runs behind them.
+        apply(loaded);
+        setLoading(false);
         if (!adapter && !automaticEntryStarted.current) {
           automaticEntryStarted.current = true;
+          setEntrySyncing(true);
           try {
-            const result = await syncPaymentsOnEntry(loadedItems, { timeZone: entryTimeZone, refreshOnEntry: true });
+            const result = await syncPaymentsOnEntry(loaded.items, { timeZone: entryTimeZone, refreshOnEntry: true });
+            if (run !== loadGeneration.current) return;
             setAutomaticStatus(result.status === "auth_required" || result.status === "credentials_required"
               ? "Reconecte a Kodland em Dados e backup para atualizar os pagamentos."
               : result.status === "pending" ? "Não foi possível atualizar os pagamentos. Exibindo a última consulta salva." : "");
             if (result.updated) {
               reloadRequested.current = false; // This read includes the sync events already received.
-              loaded = await readWithDeadline(() => paymentActions.list(), "Pagamentos");
-              loadedItems = loaded.items;
+              const refreshed = await readWithDeadline(() => paymentActions.list(), "Pagamentos");
+              if (run !== loadGeneration.current) return;
+              apply(refreshed);
             }
-          } catch { setAutomaticStatus("Não foi possível atualizar os pagamentos. Exibindo a última consulta salva."); }
+          } catch { if (run === loadGeneration.current) setAutomaticStatus("Não foi possível atualizar os pagamentos. Exibindo a última consulta salva."); }
+          finally { if (run === loadGeneration.current) setEntrySyncing(false); }
         }
-        if (run !== loadGeneration.current) return;
-        hasLoaded.current = true;
-        const nextFocus =
-          loadedItems.find(
-            (item) => item.payment_date > new Date().toISOString().slice(0, 10),
-          ) ?? loadedItems.at(-1) ?? null;
-        setItems(loadedItems);
-        setForecast(loaded.next_month_forecast);
-        setFocusedPaymentDate((current) =>
-          current && loadedItems.some((item) => item.payment_date === current)
-            ? current
-            : nextFocus?.payment_date ?? null,
-        );
       } while (reloadRequested.current);
     } catch (e) {
       if (run !== loadGeneration.current) return;
@@ -418,6 +429,7 @@ export function PaymentsContent({ adapter }: { adapter?: PaymentsAdapter } = {})
           para o dia 15 do mês seguinte.
         </p>
       </section>
+      {entrySyncing && <p className="muted sync-progress-line" role="status"><RefreshCw size={14} aria-hidden="true" className="sync-icon-spinning" /> Atualizando com a Kodland em segundo plano. Os valores abaixo são a última consulta salva.</p>}
       {automaticStatus && <p className="muted" role="status">{automaticStatus}</p>}
       {error && <div role="alert"><p className="form-error">{error}</p><Button type="button" className="button-ghost" onClick={() => void load(true)}>Tentar novamente</Button></div>}
       {notice && <p className="notice">{notice}</p>}

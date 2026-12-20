@@ -1,3 +1,9 @@
+## Pagamentos sem espera — 20/12/2026
+
+- `PaymentsContent.load` (`components/payments-page.tsx`) aplica a lista salva e tira o loading
+  antes de `syncPaymentsOnEntry`; a sync da entrada roda por trás (`entrySyncing`) e relê a lista
+  só se algo mudou. O texto "Atualizando pagamentos…" cobre apenas a leitura do Firestore.
+
 ## Grade do Resumo sem espera — 20/12/2026
 
 - `DashboardPageContent` (`components/dashboard-page.tsx`) carrega a grade e o financeiro em
@@ -6,8 +12,7 @@
   `loadFinance` descarta respostas antigas (`financeGeneration`).
 - Stale-while-revalidate: `scheduleSnapshots` guarda a última grade da visita por conta; o CSS
   não esconde mais `.week-grid` durante `aria-busy`. `DashboardSkeleton` mostra o layout final.
-- Risco aberto: o snapshot fica só em memória; recarregar ainda lê do Firestore. A tela de
-  Pagamentos (`payments-page.tsx`) ainda espera `syncPaymentsOnEntry` antes de mostrar a lista.
+- Risco aberto: o snapshot fica só em memória; recarregar ainda lê do Firestore.
 
 ## Atividades limitadas à última aula dada — 13/12/2026
 
