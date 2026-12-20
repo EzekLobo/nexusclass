@@ -9,13 +9,19 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
     if (/firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|bo\.kodland\.org|\/api\/kodland\//.test(request.url())) externalRequests.push(request.url());
   });
   await page.goto("/demo");
+  // Wait for the demo state to load; a click before hydration is lost on a cold dev server.
+  await expect(page.getByText("Carregando demonstração…")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("link", { name: "Turmas" }).click();
   // Turmas lists Kodland and personal classes together in the compact grid.
   const personalClass = page.locator("details.compact-activities-class").filter({ has: page.getByRole("heading", { name: "Matemática particular", exact: true }) });
   await expect(personalClass).toBeVisible();
   await expect(page.getByRole("button", { name: "Ações da turma Matemática particular" })).toBeVisible();
-  await page.getByRole("button", { name: "Abrir busca" }).click();
   const search = page.getByRole("textbox", { name: "Buscar correção" });
+  // Under a cold dev server the first click can land before the toolbar hydrates.
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.getByRole("button", { name: "Abrir busca" }).click();
+    await expect(search).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await search.fill("Helena");
   await expect(personalClass).toBeVisible();
   await search.fill("inexistente");
