@@ -1,3 +1,9 @@
+## Pagamentos sem espera — 20/12/2026
+
+- `PaymentsContent.load` (`components/payments-page.tsx`) aplica a lista salva e tira o loading
+  antes de `syncPaymentsOnEntry`; a sync da entrada roda por trás (`entrySyncing`) e relê a lista
+  só se algo mudou. O texto "Atualizando pagamentos…" cobre apenas a leitura do Firestore.
+
 ## Atividades limitadas à última aula dada — 13/12/2026
 
 - A contagem individual, o total da turma e as entregas exportadas no ranking só aceitam
