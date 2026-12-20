@@ -9,6 +9,8 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
     if (/firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|bo\.kodland\.org|\/api\/kodland\//.test(request.url())) externalRequests.push(request.url());
   });
   await page.goto("/demo");
+  // Wait for the demo state to load; a click before hydration is lost on a cold dev server.
+  await expect(page.getByText("Carregando demonstração…")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("link", { name: "Turmas" }).click();
   // Turmas lists Kodland and personal classes together in the compact grid.
   const personalClass = page.locator("details.compact-activities-class").filter({ has: page.getByRole("heading", { name: "Matemática particular", exact: true }) });
