@@ -104,8 +104,12 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await page.getByRole("link", { name: "Cursos" }).click();
   const courses = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "Cursos" }) });
   await expect(courses.getByRole("heading", { name: "Cursos" })).toBeVisible();
-  await courses.getByRole("button", { name: "Criar novo curso" }).click();
   const courseDialog = page.getByRole("dialog", { name: "Criar novo curso" });
+  // Same cold-start guard as the search: retry the click until the dialog opens.
+  await expect(async () => {
+    if (!(await courseDialog.isVisible())) await courses.getByRole("button", { name: "Criar novo curso" }).click();
+    await expect(courseDialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await courseDialog.getByLabel("Nome do curso").fill("Redação criativa");
   await courseDialog.getByLabel("Quantidade de módulos").fill("1");
   await courseDialog.getByLabel("Aulas por módulo").fill("1");
