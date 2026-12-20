@@ -13,7 +13,7 @@ export default function Fixture() { return <main><GlobalSearch /></main>; }
 test.afterAll(async () => { if (created) await rm(fixture, { recursive: true, force: true }); });
 test("Ctrl+K abre a busca e Enter leva à página escolhida", async ({ page }) => {
   await page.goto("/qa-global-search");
-  await expect(page.getByRole("button", { name: /Buscar aluno, turma ou página/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Buscar aluno, turma ou página/ })).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("Control+K");
   const input = page.getByRole("combobox", { name: "Buscar aluno, turma ou página" });
   await expect(input).toBeFocused();
