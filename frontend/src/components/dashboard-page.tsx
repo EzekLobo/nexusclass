@@ -995,19 +995,23 @@ function DashboardPageContent({ uid }: { uid: string }) {
     finally { setFinanceRefreshing(false); }
   }, [dashboard, financeRefreshing, localOnly]);
   /** Payments load on their own so the schedule never waits for a Kodland payroll sync. */
+  const financeGeneration = useRef(0);
   const loadFinance = useCallback(async (local: boolean) => {
+    // Only the newest read may update the screen; an older, slower one is discarded.
+    const generation = ++financeGeneration.current;
     setFinancialFailed(false);
     try {
       const financial = await readFinancial(local);
-      setDashboard(financial);
+      if (generation === financeGeneration.current) setDashboard(financial);
       return true;
     } catch {
+      if (generation !== financeGeneration.current) return false;
       if (financialSnapshots.has(uid)) setFinancialNotice("Não foi possível atualizar o resumo. Exibindo os dados salvos.");
       else setFinancialFailed(true);
       return false;
     }
   }, [uid, readFinancial]);
-  const load = useCallback(async (keepContent = false) => {
+  const load = useCallback(async (keepContent = false, withFinance = true) => {
     setFailed(false);
     void keepContent;
     // Start the independent reads together instead of one after another.
@@ -1024,14 +1028,14 @@ function DashboardPageContent({ uid }: { uid: string }) {
         setKodlandEnabled(preferences.kodland_enabled); setGroups(groups.items); setStudents(students.items); setLessons(lessons.items); setReviews(reviews.items); setExtraLessons(extras.items); setAvailability(availability.items); setScheduleLastUpdatedAt(browser.coreAt);
         setCustomHolidays([]); setManualClasses([]); setManualStudents([]); setManualPendingCount(0);
         setScheduleReady(true);
-        void loadFinance(true);
+        if (withFinance) void loadFinance(true);
         return true;
       }
       const [preferences, notificationSettings] = await Promise.all([preferencesRead, settingsRead]);
       setTimeZone(syncTimeZone(notificationSettings.time_zone));
       setKodlandEnabled(preferences.kodland_enabled);
       // Payments may log in to Kodland on entry; the schedule renders without waiting for them.
-      void loadFinance(false);
+      if (withFinance) void loadFinance(false);
       const empty = Promise.resolve({ items: [] });
       const [
         kodlandGroups,
@@ -1160,7 +1164,7 @@ function DashboardPageContent({ uid }: { uid: string }) {
   const updateExtraStatus = useCallback(
     async (id: string, status: KodlandExtraManualStatus) => {
       const updated = await kodlandApi.updateExtraStatus(id, status);
-      const [scheduleLoaded, financeLoaded] = await Promise.all([load(true), loadFinance(localOnly)]);
+      const [scheduleLoaded, financeLoaded] = await Promise.all([load(true, false), loadFinance(localOnly)]);
       if (!scheduleLoaded || !financeLoaded) {
         throw new Error("O status foi salvo, mas não foi possível atualizar o extrato.");
       }

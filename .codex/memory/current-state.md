@@ -1,3 +1,14 @@
+## Grade do Resumo sem espera — 20/12/2026
+
+- `DashboardPageContent` (`components/dashboard-page.tsx`) carrega a grade e o financeiro em
+  separado: `load()` monta a grade e dispara `loadFinance()` sem `await`, porque
+  `readFinancial` pode esperar `syncPaymentsOnEntry` (login e sync de pagamentos na Kodland).
+  `loadFinance` descarta respostas antigas (`financeGeneration`).
+- Stale-while-revalidate: `scheduleSnapshots` guarda a última grade da visita por conta; o CSS
+  não esconde mais `.week-grid` durante `aria-busy`. `DashboardSkeleton` mostra o layout final.
+- Risco aberto: o snapshot fica só em memória; recarregar ainda lê do Firestore. A tela de
+  Pagamentos (`payments-page.tsx`) ainda espera `syncPaymentsOnEntry` antes de mostrar a lista.
+
 ## Atividades limitadas à última aula dada — 13/12/2026
 
 - A contagem individual, o total da turma e as entregas exportadas no ranking só aceitam
