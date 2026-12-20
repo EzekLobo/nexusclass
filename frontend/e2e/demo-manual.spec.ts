@@ -104,6 +104,8 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await page.getByRole("link", { name: "Cursos" }).click();
   const courses = page.locator("section.panel").filter({ has: page.getByRole("heading", { name: "Cursos" }) });
   await expect(courses.getByRole("heading", { name: "Cursos" })).toBeVisible();
+  // Under a busy dev server the catalog can take a while to compile and load.
+  await expect(courses.getByText("Carregando cursos…")).toHaveCount(0, { timeout: 30_000 });
   const courseDialog = page.getByRole("dialog", { name: "Criar novo curso" });
   // Same cold-start guard as the search: retry the click until the dialog opens.
   await expect(async () => {
