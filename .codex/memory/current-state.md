@@ -1,3 +1,11 @@
+## Busca global Ctrl+K — 20/12/2026
+
+- `components/global-search.tsx` fica no `Shell` (área autenticada, não na demo). Índice montado
+  em `lib/global-search.ts` a partir de turmas/alunos Kodland ativos e turmas/alunos próprios,
+  lido a cada abertura (a camada de api deduplica). O nome escolhido vai para Turmas por
+  `sessionStorage` + evento `nexusclass:search-focus` (nunca na URL) e preenche a busca de
+  `CorrectionsContent`. Testes: `lib/global-search.test.ts` e `e2e/global-search.spec.ts`.
+
 ## Atividades limitadas à última aula dada — 13/12/2026
 
 - A contagem individual, o total da turma e as entregas exportadas no ranking só aceitam

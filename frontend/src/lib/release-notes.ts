@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026122003, date: "2026-12-20", title: "Busca rápida com Ctrl+K",
+    description: "Em qualquer tela, Ctrl+K (ou o botão Buscar no topo) encontra aluno, turma ou página pelo nome, sem acento. Enter abre Turmas já filtrada pelo resultado, e alunos com telefone têm atalho para o WhatsApp.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026121303, date: "2026-12-13", title: "Deveres de casa após a aula",
     description: "Atividades de casa e qualquer outro tipo de atividade só entram nos totais e no ranking quando a aula vinculada já foi ministrada, inclusive nas turmas próprias.",
     href: "/classes", action: "Abrir Turmas",
