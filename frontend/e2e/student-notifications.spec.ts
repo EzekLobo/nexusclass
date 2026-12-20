@@ -23,7 +23,7 @@ for (const width of [320, 390, 1440]) {
     await page.getByRole("checkbox", { name: "Ativar notificações", exact: true }).check();
     await page.getByLabel("Acompanhar aulas a partir de").fill("2020-01-01");
     await page.getByRole("button", { name: "Ver prévia", exact: true }).click();
-    await expect(page.getByText(/Prévia: [1-9]/)).toBeVisible();
+    await expect(page.getByText(/Com estas regras, [1-9]\d* alerta/)).toBeVisible();
     await page.getByRole("button", { name: "Salvar alertas", exact: true }).click();
     await expect(page.getByText("Regras de notificações salvas.")).toBeVisible();
     await page.getByRole("tab", { name: "Comunicação", exact: true }).click();
