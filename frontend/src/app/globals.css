@@ -4065,8 +4065,10 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .compact-activity-submitted { border-color: rgb(255 190 62 / 70%); background: rgb(194 118 12 / 35%); }
 .compact-activity-corrected { border-color: rgb(80 200 150 / 60%); background: rgb(20 110 80 / 30%); }
 
-.weekly-schedule[aria-busy="true"] .week-grid { display: none; }
-.schedule-refresh-state { min-height: 160px; display: grid; place-items: center; color: var(--muted); }
+/* Stale-while-revalidate: a background refresh keeps the saved week visible instead of hiding it. */
+.weekly-schedule[aria-busy="true"] .week-grid { opacity: .72; transition: opacity .2s ease; }
+.schedule-refresh-state { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .82rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .weekly-schedule[aria-busy="true"] .week-grid { transition: none; } }
 
 .student-contact-shortcut { display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; color: var(--primary); background: none; cursor: pointer; text-decoration: none; }
 .student-contact-shortcut:hover { background: rgb(105 215 255 / 10%); }
@@ -4079,3 +4081,15 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .settings-slack-card > section { gap: 14px; font-size: .86rem; }
 .settings-slack-card > section > p, .settings-slack-card > section > ul { margin: 0; }
 .settings-slack-card > section > ul { padding-left: 18px; font-size: .78rem; }
+
+/* Loading placeholders keep the final layout while data arrives. */
+.skeleton-block { display: block; border-radius: 8px; background: linear-gradient(90deg, rgb(105 215 255 / 6%) 25%, rgb(105 215 255 / 14%) 50%, rgb(105 215 255 / 6%) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+.skeleton-line { width: 60%; height: 12px; }
+.skeleton-number { width: 40%; height: 28px; margin-top: 10px; }
+.skeleton-title { width: 180px; height: 22px; }
+.skeleton-entry { height: 52px; margin-top: 8px; }
+.skeleton-entry.is-short { width: 70%; }
+.dashboard-finance-skeleton { display: grid; gap: 12px; }
+.dashboard-finance-skeleton > p { margin: 0; }
+@keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-block { animation: none; } }

@@ -427,7 +427,7 @@ export function WeekSchedule({
         <span className="week-legend-holiday">Feriado</span>
       </div>
       </Modal>
-      {refreshing && <p role="status" className="schedule-refresh-state">Atualizando grade de horários…</p>}
+      {refreshing && <p role="status" className="schedule-refresh-state"><RefreshCw size={14} aria-hidden="true" className="sync-icon-spinning" />Atualizando em segundo plano. A grade abaixo é a última versão salva.</p>}
       <div
         className="week-grid"
         data-tour="dashboard-lesson-details"
@@ -913,27 +913,44 @@ export function KodlandSummary({
 }
 
 const financialSnapshots = new Map<string, { dashboard: DashboardResponse; updatedAt: string | null }>();
+/**
+ * Last schedule shown per account during this visit. Returning to the Resumo renders it at once
+ * (stale-while-revalidate) while the saved data is read again in the background.
+ */
+type ScheduleSnapshot = {
+  groups: KodlandGroup[]; students: KodlandStudent[]; reviews: KodlandReview[]; lessons: KodlandLesson[];
+  extraLessons: KodlandExtraLesson[]; availability: KodlandAvailability[]; customHolidays: CustomHoliday[];
+  manualClasses: ManualClass[]; manualStudents: ManualStudent[]; manualPendingCount: number;
+  scheduleLastUpdatedAt: string | null; kodlandEnabled: boolean; timeZone: string; localOnly: boolean;
+};
+const scheduleSnapshots = new Map<string, ScheduleSnapshot>();
 
 function DashboardPageContent({ uid }: { uid: string }) {
+  const [snapshot] = useState(() => scheduleSnapshots.get(uid));
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(() => financialSnapshots.get(uid)?.dashboard ?? null);
-  const [groups, setGroups] = useState<KodlandGroup[]>([]);
-  const [students, setStudents] = useState<KodlandStudent[]>([]);
-  const [reviews, setReviews] = useState<KodlandReview[]>([]);
-  const [lessons, setLessons] = useState<KodlandLesson[]>([]);
-  const [extraLessons, setExtraLessons] = useState<KodlandExtraLesson[]>([]);
-  const [availability, setAvailability] = useState<KodlandAvailability[]>([]);
-  const [customHolidays, setCustomHolidays] = useState<CustomHoliday[]>([]);
-  const [manualClasses, setManualClasses] = useState<ManualClass[]>([]);
-  const [manualStudents, setManualStudents] = useState<ManualStudent[]>([]);
-  const [manualPendingCount, setManualPendingCount] = useState(0);
-  const [localOnly, setLocalOnly] = useState(false);
+  const [scheduleReady, setScheduleReady] = useState(Boolean(snapshot));
+  const [groups, setGroups] = useState<KodlandGroup[]>(snapshot?.groups ?? []);
+  const [students, setStudents] = useState<KodlandStudent[]>(snapshot?.students ?? []);
+  const [reviews, setReviews] = useState<KodlandReview[]>(snapshot?.reviews ?? []);
+  const [lessons, setLessons] = useState<KodlandLesson[]>(snapshot?.lessons ?? []);
+  const [extraLessons, setExtraLessons] = useState<KodlandExtraLesson[]>(snapshot?.extraLessons ?? []);
+  const [availability, setAvailability] = useState<KodlandAvailability[]>(snapshot?.availability ?? []);
+  const [customHolidays, setCustomHolidays] = useState<CustomHoliday[]>(snapshot?.customHolidays ?? []);
+  const [manualClasses, setManualClasses] = useState<ManualClass[]>(snapshot?.manualClasses ?? []);
+  const [manualStudents, setManualStudents] = useState<ManualStudent[]>(snapshot?.manualStudents ?? []);
+  const [manualPendingCount, setManualPendingCount] = useState(snapshot?.manualPendingCount ?? 0);
+  const [localOnly, setLocalOnly] = useState(snapshot?.localOnly ?? false);
   const [financialFailed, setFinancialFailed] = useState(false);
   const [failed, setFailed] = useState(false);
   const [refreshingSchedule, setRefreshingSchedule] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState("");
-  const [scheduleLastUpdatedAt, setScheduleLastUpdatedAt] = useState<string | null>(null);
-  const [kodlandEnabled, setKodlandEnabled] = useState(false);
-  const [timeZone, setTimeZone] = useState(DEFAULT_SYNC_TIME_ZONE);
+  const [scheduleLastUpdatedAt, setScheduleLastUpdatedAt] = useState<string | null>(snapshot?.scheduleLastUpdatedAt ?? null);
+  const [kodlandEnabled, setKodlandEnabled] = useState(snapshot?.kodlandEnabled ?? false);
+  const [timeZone, setTimeZone] = useState(snapshot?.timeZone ?? DEFAULT_SYNC_TIME_ZONE);
+  useEffect(() => {
+    if (!scheduleReady) return;
+    scheduleSnapshots.set(uid, { groups, students, reviews, lessons, extraLessons, availability, customHolidays, manualClasses, manualStudents, manualPendingCount, scheduleLastUpdatedAt, kodlandEnabled, timeZone, localOnly });
+  }, [uid, scheduleReady, groups, students, reviews, lessons, extraLessons, availability, customHolidays, manualClasses, manualStudents, manualPendingCount, scheduleLastUpdatedAt, kodlandEnabled, timeZone, localOnly]);
 
   useEffect(() => {
     if (!refreshNotice) return;
@@ -977,33 +994,46 @@ function DashboardPageContent({ uid }: { uid: string }) {
     } catch (error) { setFinancialNotice(error instanceof Error ? error.message : "Não foi possível atualizar o resumo financeiro."); }
     finally { setFinanceRefreshing(false); }
   }, [dashboard, financeRefreshing, localOnly]);
-  const loadLocalFinance = useCallback(async () => {
+  /** Payments load on their own so the schedule never waits for a Kodland payroll sync. */
+  const loadFinance = useCallback(async (local: boolean) => {
     setFinancialFailed(false);
     try {
-      const financial = await readFinancial(true);
+      const financial = await readFinancial(local);
       setDashboard(financial);
-    } catch { setFinancialFailed(true); }
-  }, [readFinancial]);
+      return true;
+    } catch {
+      if (financialSnapshots.has(uid)) setFinancialNotice("Não foi possível atualizar o resumo. Exibindo os dados salvos.");
+      else setFinancialFailed(true);
+      return false;
+    }
+  }, [uid, readFinancial]);
   const load = useCallback(async (keepContent = false) => {
     setFailed(false);
     void keepContent;
+    // Start the independent reads together instead of one after another.
+    const preferencesRead = tutorPreferencesApi.get();
+    const settingsRead = createStudentNotificationStore(uid).settings().catch(() => ({ time_zone: DEFAULT_SYNC_TIME_ZONE }));
+    preferencesRead.catch(() => undefined);
     try {
       const browser = await kodlandApi.browserState();
       setLocalOnly(Boolean(browser?.active));
       if (browser?.active) {
-        const preferences = await kodlandReadPreference(() => tutorPreferencesApi.get(), true);
+        const preferences = await kodlandReadPreference(() => preferencesRead, true);
         const empty = Promise.resolve({ items: [] });
         const [groups, students, lessons, reviews, extras, availability] = await Promise.all([preferences.kodland_enabled ? kodlandApi.groups() : empty, preferences.kodland_enabled ? kodlandApi.students() : empty, preferences.kodland_enabled ? kodlandApi.lessons() : empty, preferences.kodland_enabled ? kodlandApi.reviews() : empty, preferences.kodland_enabled ? kodlandApi.extraLessons() : empty, preferences.kodland_enabled ? kodlandApi.availability() : empty]);
         setKodlandEnabled(preferences.kodland_enabled); setGroups(groups.items); setStudents(students.items); setLessons(lessons.items); setReviews(reviews.items); setExtraLessons(extras.items); setAvailability(availability.items); setScheduleLastUpdatedAt(browser.coreAt);
-        void loadLocalFinance();
+        setCustomHolidays([]); setManualClasses([]); setManualStudents([]); setManualPendingCount(0);
+        setScheduleReady(true);
+        void loadFinance(true);
         return true;
       }
-      const [preferences, notificationSettings] = await Promise.all([tutorPreferencesApi.get(), createStudentNotificationStore(uid).settings().catch(() => ({ time_zone: DEFAULT_SYNC_TIME_ZONE }))]);
+      const [preferences, notificationSettings] = await Promise.all([preferencesRead, settingsRead]);
       setTimeZone(syncTimeZone(notificationSettings.time_zone));
       setKodlandEnabled(preferences.kodland_enabled);
+      // Payments may log in to Kodland on entry; the schedule renders without waiting for them.
+      void loadFinance(false);
       const empty = Promise.resolve({ items: [] });
       const [
-        financial,
         kodlandGroups,
         kodlandStudents,
         kodlandReviews,
@@ -1016,7 +1046,6 @@ function DashboardPageContent({ uid }: { uid: string }) {
         ownStudents,
         ownActivities,
       ] = await Promise.all([
-        readFinancial(false),
         preferences.kodland_enabled ? kodlandApi.groups() : empty,
         preferences.kodland_enabled ? kodlandApi.students() : empty,
         preferences.kodland_enabled ? kodlandApi.reviews() : empty,
@@ -1029,7 +1058,6 @@ function DashboardPageContent({ uid }: { uid: string }) {
         manualTeachingApi.students(),
         manualPedagogyApi.activities(),
       ]);
-      setDashboard(financial);
       setGroups(kodlandGroups.items);
       setStudents(kodlandStudents.items);
       setReviews(kodlandReviews.items);
@@ -1041,13 +1069,14 @@ function DashboardPageContent({ uid }: { uid: string }) {
       setManualClasses(ownClasses);
       setManualStudents(ownStudents);
       setManualPendingCount(pendingManualActivities(ownActivities).length);
+      setScheduleReady(true);
       return true;
     } catch {
-      if (financialSnapshots.has(uid)) setFinancialNotice("Não foi possível atualizar o resumo. Exibindo os dados salvos.");
+      if (scheduleSnapshots.has(uid)) setRefreshNotice("Não foi possível atualizar a grade. Exibindo a última versão salva.");
       else setFailed(true);
       return false;
     }
-  }, [uid, loadLocalFinance, readFinancial]);
+  }, [uid, loadFinance]);
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeSyncDataChanged(uid, event => {
@@ -1131,21 +1160,21 @@ function DashboardPageContent({ uid }: { uid: string }) {
   const updateExtraStatus = useCallback(
     async (id: string, status: KodlandExtraManualStatus) => {
       const updated = await kodlandApi.updateExtraStatus(id, status);
-      if (!(await load(true))) {
+      const [scheduleLoaded, financeLoaded] = await Promise.all([load(true), loadFinance(localOnly)]);
+      if (!scheduleLoaded || !financeLoaded) {
         throw new Error("O status foi salvo, mas não foi possível atualizar o extrato.");
       }
       return updated;
     },
-    [load],
+    [load, loadFinance, localOnly],
   );
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
   const scheduleNotice = refreshNotice || (notifications?.autoSync.phase === "error" ? (notifications.autoSync.message ?? "Não foi possível atualizar a grade.") : "");
-  if (failed && !dashboard) return <DashboardContent state="error" onRetry={load} />;
-  if (localOnly) return <><KodlandSummary groups={groups} students={students} reviews={reviews} lessons={lessons} extraLessons={extraLessons} availability={availability} onRefresh={() => void refreshSchedule()} refreshing={refreshingSchedule || notifications?.autoSync.phase === "syncing"} refreshNotice={scheduleNotice} scheduleLastUpdatedAt={scheduleLastUpdatedAt} onUpdateExtraStatus={updateExtraStatus} onMaterialsLoaded={updated => setLessons(items => items.map(item => item.id === updated.id ? updated : item))} customHolidays={[]} manualClasses={[]} manualStudents={[]} manualPendingCount={0} />{financialNotice && <p className="muted" role="status">{financialNotice}</p>}{dashboard ? <DashboardContent state="ready" dashboard={dashboard} onRefresh={loadLocalFinance} onRefreshFinance={() => void refreshFinance()} financeRefreshing={financeRefreshing} financeUpdatedAt={financeUpdatedAt} /> : financialFailed ? <section className="panel" role="alert"><h2>Competências mensais</h2><p>Não foi possível carregar os dados financeiros.</p><button className="button button-ghost" type="button" onClick={() => void loadLocalFinance()}>Tentar novamente</button></section> : <DashboardContent state="loading" />}</>;
-  if (!dashboard) return <DashboardContent state="loading" />;
+  if (failed && !scheduleReady) return <DashboardContent state="error" onRetry={load} />;
+  if (!scheduleReady) return <DashboardSkeleton />;
   return (
     <>
       <KodlandSummary
@@ -1167,19 +1196,54 @@ function DashboardPageContent({ uid }: { uid: string }) {
         manualClasses={manualClasses}
         manualStudents={manualStudents}
         manualPendingCount={manualPendingCount}
-        externalSyncEnabled={kodlandEnabled}
-        timeZone={timeZone}
+        externalSyncEnabled={localOnly ? undefined : kodlandEnabled}
+        timeZone={localOnly ? undefined : timeZone}
       />
       {financialNotice && <p className="muted" role="status">{financialNotice}</p>}
-      <DashboardContent
-        state="ready"
-        dashboard={dashboard}
-        onRefresh={() => void load()}
-        onRefreshFinance={() => void refreshFinance()}
-        financeRefreshing={financeRefreshing}
-        financeUpdatedAt={financeUpdatedAt}
-      />
+      {dashboard ? (
+        <DashboardContent
+          state="ready"
+          dashboard={dashboard}
+          onRefresh={async () => { await loadFinance(localOnly); }}
+          onRefreshFinance={() => void refreshFinance()}
+          financeRefreshing={financeRefreshing}
+          financeUpdatedAt={financeUpdatedAt}
+        />
+      ) : financialFailed ? (
+        <section className="panel" role="alert">
+          <h2>Competências mensais</h2>
+          <p>Não foi possível carregar os dados financeiros.</p>
+          <button className="button button-ghost" type="button" onClick={() => void loadFinance(localOnly)}>Tentar novamente</button>
+        </section>
+      ) : <DashboardContent state="loading" />}
     </>
+  );
+}
+
+/** Placeholder with the final layout, so the page does not jump when the data arrives. */
+export function DashboardSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Carregando o resumo">
+      <p className="sr-only" role="status">Carregando a grade de horários…</p>
+      <div className="dashboard-grid page-fill-grid" aria-hidden="true">
+        <section className="metric-grid kodland-metrics">
+          {[0, 1, 2].map((item) => <article key={item} className="metric-card"><span className="skeleton-block skeleton-line" /><span className="skeleton-block skeleton-number" /></article>)}
+        </section>
+        <section className="panel weekly-schedule page-fill-panel">
+          <div className="section-heading week-section-heading"><span className="skeleton-block skeleton-title" /></div>
+          <div className="week-grid">
+            {dayLabels.map((day) => (
+              <section key={day} className="week-day">
+                <header><strong>{day}</strong></header>
+                <span className="skeleton-block skeleton-entry" />
+                <span className="skeleton-block skeleton-entry is-short" />
+              </section>
+            ))}
+          </div>
+        </section>
+      </div>
+      <DashboardContent state="loading" />
+    </div>
   );
 }
 
