@@ -5,8 +5,7 @@ import type { CorrectionApproval, CorrectionRubric, CorrectionSuggestion } from 
 import { CORRECTION_BATCH_LIMIT } from "@/lib/correction-contract";
 import { approveCorrection, checkCorrection, suggestCorrection, discardCorrection, rubricError, safeCorrectionUrl, CorrectionRequestError, type KodlandCorrectionSelection } from "@/lib/correction-client";
 import type { ManualActivity } from "@/lib/manual-pedagogy";
-import { subscribeToAuthUser } from "@/lib/firebase-auth";
-import { getFirebaseAuth } from "@/lib/firebase";
+import { currentAuthUid, subscribeToAuthUser } from "@/lib/firebase-auth";
 import { CorrectionRubricEditor } from "./activity-corrections-rubric";
 import { Modal } from "./modal";
 import styles from "./activity-corrections.module.css";
@@ -67,7 +66,7 @@ export function ActivityCorrections({ activities, demo = false, onPrepareManual,
   useEffect(() => () => { active.current?.abort(); }, []);
   useEffect(() => {
     if (demo) return;
-    owner.current = getFirebaseAuth().currentUser?.uid ?? null;
+    owner.current = currentAuthUid();
     return subscribeToAuthUser(user => {
       const uid = user?.id ?? null;
       if (owner.current === uid) return;
@@ -79,7 +78,7 @@ export function ActivityCorrections({ activities, demo = false, onPrepareManual,
   const close = () => { if (busy && sendingApproval.current) return; active.current?.abort(); active.current = null; setBusy(false); setOpen(false); trigger.current?.focus(); };
   const checkOwner = (controller: AbortController) => {
     controller.signal.throwIfAborted();
-    if (!demo && (!owner.current || getFirebaseAuth().currentUser?.uid !== owner.current)) {
+    if (!demo && (!owner.current || currentAuthUid() !== owner.current)) {
       controller.abort(); active.current = null; setChosen({}); setDrafts({}); setSelected([]); setOpen(false); setBusy(false);
       throw new Error("A conta mudou. Reabra as correções.");
     }
