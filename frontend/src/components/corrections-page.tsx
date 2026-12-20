@@ -27,6 +27,7 @@ import { RankingExportModal, type RankingExportTarget } from "@/components/ranki
 import type { DeliveryCount, RankingEntry } from "@/lib/ranking-image";
 import { useAuthUser } from "@/components/auth-user-context";
 import { Button, Input, StatusBadge } from "@/components/ui";
+import { SEARCH_FOCUS_EVENT, takeSearchFocus } from "@/lib/global-search";
 import { Modal } from "@/components/modal";
 import { kodlandApi, manualCoursesApi, manualOperationsApi, manualPedagogyApi, manualTeachingApi, tutorPreferencesApi, type KodlandAttendance, type KodlandGroup, type KodlandLesson, type KodlandReview, type KodlandStudent } from "@/lib/api";
 import { attendanceDateFromSchedule, attendanceLessonParts, lessonForAttendance } from "@/lib/attendance-schedule";
@@ -1040,6 +1041,16 @@ export function CorrectionsContent({ demo, preferenceKey = "default", classesCon
     });
     return () => { active = false; };
   }, [preferenceKey, unified]);
+
+  // The global search (Ctrl+K) hands over a student or class name to filter this screen.
+  useEffect(() => {
+    if (!viewPreferencesLoaded) return;
+    const apply = (text: string) => { if (!text) return; setViewMode("activities"); setQuery(text); setSearchOpen(true); };
+    apply(takeSearchFocus());
+    const onFocus = (event: Event) => { takeSearchFocus(); apply((event as CustomEvent<string>).detail ?? ""); };
+    window.addEventListener(SEARCH_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(SEARCH_FOCUS_EVENT, onFocus);
+  }, [viewPreferencesLoaded]);
 
   useEffect(() => {
     if (!viewPreferencesLoaded || new URLSearchParams(window.location.search).has("notification")) return;

@@ -10,6 +10,11 @@ export type ReleaseNote = {
 /** Published features only. Add new entries with a strictly increasing version. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 2026122003, date: "2026-12-20", title: "Busca rápida com Ctrl+K",
+    description: "Em qualquer tela, Ctrl+K (ou o botão Buscar no topo) encontra aluno, turma ou página pelo nome, sem acento. Enter abre Turmas já filtrada pelo resultado, e alunos com telefone têm atalho para o WhatsApp.",
+    href: "/classes", action: "Abrir Turmas",
+  },
+  {
     version: 2026122002, date: "2026-12-20", title: "Pagamentos sem espera",
     description: "A tela de Pagamentos mostra a última consulta salva assim que abre e atualiza com a Kodland em segundo plano, com um aviso enquanto a atualização acontece.",
     href: "/payments", action: "Abrir Pagamentos",

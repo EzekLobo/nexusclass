@@ -4093,3 +4093,19 @@ button.payment-history-column:hover { background: rgb(106 207 255 / 6%); }
 .dashboard-finance-skeleton > p { margin: 0; }
 @keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-block { animation: none; } }
+/* Busca global (Ctrl+K) */
+.header-search-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.header-search-button kbd { padding: 1px 6px; border: 1px solid #1d3556; border-radius: 6px; font: inherit; font-size: .72rem; color: var(--muted); }
+@media (max-width: 720px) { .header-search-button span, .header-search-button kbd { display: none; } .header-search-button { min-width: 44px; justify-content: center; } }
+.modal-dialog.global-search-modal { width: min(640px, calc(100vw - 24px)); }
+.global-search-input { width: 100%; min-height: 44px; font-size: 1rem; }
+.global-search-results { list-style: none; margin: 10px 0 0; padding: 0; max-height: min(60vh, 460px); overflow-y: auto; display: grid; gap: 2px; }
+.global-search-result { display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.global-search-result.is-active { background: rgb(105 215 255 / 10%); }
+.global-search-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.global-search-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgb(105 215 255 / 8%); color: var(--primary); flex: none; }
+.global-search-text { display: grid; min-width: 0; }
+.global-search-text strong, .global-search-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-text small { color: var(--muted); }
+.global-search-action { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; }
+.global-search-hint { margin: 10px 0 0; font-size: .78rem; }
