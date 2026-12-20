@@ -40,7 +40,16 @@ export async function reauthenticateWithFirebase(password: string): Promise<void
 
 /** Account changes only; no token refresh. Use for components that must reset state when the user switches. */
 export function subscribeToAuthUser(callback: (user: User | null) => void): () => void {
-  return onAuthStateChanged(getFirebaseAuth(), (user) => callback(user ? mapFirebaseUser(user) : null));
+  // Without a configured Firebase app there is no account to switch, so these
+  // listeners have nothing to watch and must not crash the page that hosts them.
+  let auth: ReturnType<typeof getFirebaseAuth>;
+  try { auth = getFirebaseAuth(); } catch { return () => undefined; }
+  return onAuthStateChanged(auth, (user) => callback(user ? mapFirebaseUser(user) : null));
+}
+
+/** Current account id, or null when signed out or when Firebase is not configured. */
+export function currentAuthUid(): string | null {
+  try { return getFirebaseAuth().currentUser?.uid ?? null; } catch { return null; }
 }
 
 /** Minimum spacing between forced token refreshes used to detect revoked or disabled accounts. */

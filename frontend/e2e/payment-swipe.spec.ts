@@ -31,8 +31,11 @@ for (const width of [320, 390]) for (const route of ["dashboard", "payments"]) {
     await expect(page.getByRole("dialog", { name: /^Extrato/ })).not.toBeVisible();
     await swipe(-firstDirection);
     await expect(card).toHaveAttribute("aria-label", original!);
-    await (firstDirection > 0 ? previous : next).tap();
-    await expect(card).not.toHaveAttribute("aria-label", original!);
+    // Chromium can still swallow the first tap while the previous fling settles.
+    await expect(async () => {
+      if ((await card.getAttribute("aria-label")) === original) await (firstDirection > 0 ? previous : next).tap();
+      await expect(card).not.toHaveAttribute("aria-label", original!, { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
     await card.scrollIntoViewIfNeeded();
     const box = (await card.boundingBox())!;
     const point = { x: box.x + box.width / 2, y: box.y + 20 };

@@ -33,7 +33,7 @@ for (const width of [390, 1440]) test(`consulta pendente não bloqueia a lista e
   await expect(empty).toBeVisible();
   await page.clock.install();
   await page.getByRole("button", { name: "Simular consulta sem resposta" }).click();
-  await expect(page.getByRole("status")).toHaveText(/Atualizando atividades e presença em segundo plano/);
+  await expect(page.getByRole("status")).toHaveText(/Atualizando atividades…/);
   await expect(empty).toBeVisible();
   await page.clock.fastForward(16000);
   await expect(page.locator(".activity-load-error")).toContainText("não respondeu no prazo");
