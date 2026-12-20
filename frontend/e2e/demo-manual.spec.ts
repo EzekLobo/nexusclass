@@ -110,6 +110,8 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await courseDialog.getByLabel("Lição de casa").fill("Revisar o texto.");
   await courseDialog.getByRole("button", { name: "Salvar curso" }).click();
   await expect(courses.getByText("Redação criativa", { exact: true })).toBeVisible();
+  // The demo writes its state to localStorage after the save settles; reload only once it is there.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação criativa") ?? false)).toBe(true);
   await page.reload();
   await page.getByRole("link", { name: "Cursos" }).click();
   await expect(page.getByText("Redação criativa", { exact: true })).toBeVisible();
@@ -122,6 +124,7 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await edit.getByLabel("Nome do curso").fill("Redação revisada");
   await edit.getByLabel("Título", { exact: true }).fill("Argumentação revisada");
   await edit.getByRole("button", { name: "Salvar curso" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação revisada") ?? false)).toBe(true);
   await page.reload();
   await page.getByRole("link", { name: "Cursos", exact: true }).click();
   const revised = page.locator("details.manual-course-card").filter({ hasText: "Redação revisada" });
@@ -133,6 +136,7 @@ test(`visitante gerencia turmas e cursos no mesmo catálogo sem serviços privad
   await revised.getByRole("button", { name: "Excluir curso", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(revised).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexusclass.demo.v2")?.includes("Redação revisada") ?? true)).toBe(false);
   await page.reload();
   await page.getByRole("link", { name: "Cursos", exact: true }).click();
   await expect(page.getByText("Redação revisada", { exact: true })).toHaveCount(0);
